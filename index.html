@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F3F5F7">
+<title>שליחת הודעה</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --paper:#F3F5F7; --sheet:#FFFFFF; --ink:#14202B; --muted:#55636F; --line:#D5DDE3; --field:#E9EEF2; --accent:#1F4E79; --ok:#2E7D32; --bad:#A33B2B; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--paper); color:var(--ink); }
+  body { font-family:Rubik, system-ui, sans-serif; font-size:17px; line-height:1.5; min-height:100vh; padding:28px 16px 40px; }
+  main { max-width:520px; margin:0 auto; }
+  h1 { font-size:28px; font-weight:700; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 22px; }
+  .sheet { background:var(--sheet); border:1px solid var(--line); border-radius:8px; padding:20px; }
+  label { display:block; font-weight:500; margin:16px 0 6px; }
+  label:first-child { margin-top:0; }
+  input, textarea { width:100%; font:inherit; color:var(--ink); background:var(--field); border:1px solid transparent; border-radius:10px; padding:12px 14px; }
+  input:focus, textarea:focus { outline:3px solid var(--accent); outline-offset:1px; }
+  input.code { font-family:ui-monospace, Menlo, monospace; font-size:22px; letter-spacing:0.12em; direction:ltr; text-align:center; }
+  textarea { min-height:120px; resize:vertical; }
+  .hint { color:var(--muted); font-size:14px; margin:6px 0 0; }
+  button { width:100%; margin-top:20px; min-height:56px; font:inherit; font-weight:700; font-size:18px; color:#fff; background:var(--accent); border:0; border-radius:12px; cursor:pointer; }
+  button:disabled { opacity:0.6; cursor:default; }
+  #out { min-height:24px; margin:16px 0 0; font-weight:500; }
+  #out.ok { color:var(--ok); }
+  #out.bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<main>
+<h1>שליחת הודעה</h1>
+<p class="sub">ההודעה תופיע על מסך הנעילה של מי שהקוד שלו הוזן.</p>
+<form class="sheet" id="f" novalidate>
+<label for="code">קוד המקבל</label>
+<input id="code" class="code" name="code" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="WA72TS47" required>
+<label for="msg">ההודעה</label>
+<textarea id="msg" name="msg" maxlength="300" placeholder="מה לכתוב על המסך?" required></textarea>
+<label for="lab">טקסט הכפתור (לא חובה)</label>
+<input id="lab" name="lab" maxlength="24" placeholder="בוצע">
+<p class="hint">אם תשאיר ריק, הכפתור יגיד: בוצע</p>
+<button id="btn" type="submit">שלח</button>
+<p id="out" role="status" aria-live="polite"></p>
+</form>
+</main>
+<script>
+var API = "https://grtgrlcammiadbwuafha.supabase.co/functions/v1/lockmsg?op=send";
+var f=document.getElementById("f"), code=document.getElementById("code"), msg=document.getElementById("msg"), lab=document.getElementById("lab"), out=document.getElementById("out"), btn=document.getElementById("btn");
+try { code.value = localStorage.getItem("lm_code") || ""; } catch (e) {}
+code.addEventListener("input", function () { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
+function show(t, k) { out.textContent = t; out.className = k || ""; }
+f.addEventListener("submit", async function (e) {
+  e.preventDefault();
+  var c = code.value.trim(), b = msg.value.trim(), l = lab.value.trim();
+  if (c.length < 6) { show("הקוד קצר מדי", "bad"); code.focus(); return; }
+  if (!b) { show("כתוב הודעה", "bad"); msg.focus(); return; }
+  btn.disabled = true; show("שולח...", "");
+  try {
+    var r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: c, body: b, label: l }) });
+    var j = await r.json().catch(function () { return {}; });
+    if (r.ok && j.ok) {
+      show("ההודעה נשלחה", "ok"); msg.value = ""; lab.value = "";
+      try { localStorage.setItem("lm_code", c); } catch (e) {}
+    } else if (r.status === 429) { show("שלחת הרבה הודעות. נסה שוב בעוד דקה", "bad"); }
+    else { show("לא נשלח: " + (j.error || "שגיאה"), "bad"); }
+  } catch (err) { show("אין חיבור לאינטרנט", "bad"); }
+  btn.disabled = false;
+});
+</script>
+</body>
+</html>
