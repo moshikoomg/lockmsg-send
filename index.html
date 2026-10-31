@@ -43,13 +43,16 @@
 <label for="lab">טקסט הכפתור (לא חובה)</label>
 <input id="lab" name="lab" maxlength="24" placeholder="בוצע">
 <p class="hint">אם תשאיר ריק, הכפתור יגיד: בוצע</p>
+<label for="at">מתי להציג (לא חובה)</label>
+<input id="at" name="at" type="time">
+<p class="hint">ריק = עכשיו. שעה שכבר עברה היום = מחר באותה שעה.</p>
 <button id="btn" type="submit">שלח</button>
 <p id="out" role="status" aria-live="polite"></p>
 </form>
 </main>
 <script>
 var API = "https://grtgrlcammiadbwuafha.supabase.co/functions/v1/lockmsg?op=send";
-var f=document.getElementById("f"), code=document.getElementById("code"), msg=document.getElementById("msg"), lab=document.getElementById("lab"), out=document.getElementById("out"), btn=document.getElementById("btn");
+var f=document.getElementById("f"), code=document.getElementById("code"), msg=document.getElementById("msg"), lab=document.getElementById("lab"), at=document.getElementById("at"), out=document.getElementById("out"), btn=document.getElementById("btn");
 try { code.value = localStorage.getItem("lm_code") || ""; } catch (e) {}
 code.addEventListener("input", function () { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
 function show(t, k) { out.textContent = t; out.className = k || ""; }
@@ -58,12 +61,19 @@ f.addEventListener("submit", async function (e) {
   var c = code.value.trim(), b = msg.value.trim(), l = lab.value.trim();
   if (c.length < 6) { show("הקוד קצר מדי", "bad"); code.focus(); return; }
   if (!b) { show("כתוב הודעה", "bad"); msg.focus(); return; }
+  var when = 0;
+  if (at.value) {
+    var p = at.value.split(":"), d = new Date();
+    d.setHours(parseInt(p[0], 10), parseInt(p[1], 10), 0, 0);
+    if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+    when = d.getTime();
+  }
   btn.disabled = true; show("שולח...", "");
   try {
-    var r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: c, body: b, label: l }) });
+    var r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(when ? { code: c, body: b, label: l, at: when } : { code: c, body: b, label: l }) });
     var j = await r.json().catch(function () { return {}; });
     if (r.ok && j.ok) {
-      show("ההודעה נשלחה", "ok"); msg.value = ""; lab.value = "";
+      show(when ? "ההודעה תופיע ב-" + at.value : "ההודעה נשלחה", "ok"); msg.value = ""; lab.value = ""; at.value = "";
       try { localStorage.setItem("lm_code", c); } catch (e) {}
     } else if (r.status === 429) { show("שלחת הרבה הודעות. נסה שוב בעוד דקה", "bad"); }
     else { show("לא נשלח: " + (j.error || "שגיאה"), "bad"); }
