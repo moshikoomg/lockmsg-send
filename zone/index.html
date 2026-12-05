@@ -700,8 +700,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .hint { align-self: center; background: rgba(15,59,51,.92); color: #fff; font-size: 14px; padding: 8px 14px; border-radius: 999px; }
 
   /* bottom sheet */
-  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 600; background: var(--sheet); border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px rgba(16,34,30,.18); padding: 10px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 62vh; overflow-y: auto; }
-  .grip { width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 10px; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 600; background: var(--sheet); border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px rgba(16,34,30,.18); padding: 10px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 46vh; overflow-y: auto; transition: max-height .25s; }
+  .sheet.mini { max-height: 104px; overflow: hidden; }
+  .grip { display: block; width: 100%; height: 22px; margin: -6px 0 4px; border: 0; background: none; padding: 0; }
+  .grip::before { content: ""; display: block; width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 8px auto 0; }
   .sheet h2 { margin: 0 0 2px; font-size: 20px; font-weight: 800; }
   .sub { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
   .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
@@ -727,6 +729,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .recent button { display: block; width: 100%; text-align: right; border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 10px 12px; margin-top: 6px; font-size: 15px; }
   .recent small { color: var(--muted); }
   .hidden { display: none !important; }
+  .vx { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 4px solid #E08A00; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .vx.first { width: 28px; height: 28px; background: #E08A00; border-color: #fff; }
+  .vx.first.closable { animation: pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(224,138,0,.6); } 50% { box-shadow: 0 0 0 12px rgba(224,138,0,0); } }
   .me-dot { width: 18px; height: 18px; border-radius: 50%; background: #2B7BFF; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(43,123,255,.25); }
   :focus-visible { outline: 3px solid #2B7BFF; outline-offset: 2px; }
 </style>
@@ -742,14 +748,18 @@ svg.leaflet-image-layer.leaflet-interactive path {
   </form>
   <div id="results" class="results hidden"></div>
   <div class="modes" role="group" aria-label="איך לסמן את האזור">
-    <button class="mode" id="mFree" aria-pressed="false" type="button">✍️ לסמן באצבע</button>
+    <button class="mode" id="mFree" aria-pressed="true" type="button">📍 נקודה אחרי נקודה</button>
     <button class="mode" id="mCircle" aria-pressed="false" type="button">⭕ עיגול</button>
   </div>
-  <div class="hint" id="hint">מזיזים את המפה לאזור, ואז בוחרים איך לסמן</div>
+  <div class="hint" id="hint">נוגעים במפה כדי לנעוץ את הנקודה הראשונה</div>
+  <div class="modes hidden" id="ptTools">
+    <button class="mode" id="ptUndo" type="button">↶ ביטול נקודה</button>
+    <button class="mode" id="ptClose" type="button" style="background:#E08A00;color:#fff">✓ סגירת האזור</button>
+  </div>
 </div>
 
 <section id="createSheet" class="sheet hidden" aria-label="פרטי הזימון">
-  <div class="grip"></div>
+  <button class="grip" type="button" aria-label="להקטין או להגדיל את החלונית"></button>
   <div id="emptyState">
     <h2>זימון אזור חלוקה</h2>
     <p class="sub">מסמנים אזור על המפה, ממלאים שני פרטים, ושולחים לשליח בוואטסאפ. הוא יקבל מפה עם האזור, ניווט, ומעקב אחרי מה שכבר חולק.</p>
@@ -789,7 +799,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
 <!-- ============ Courier: the job ============ -->
 <section id="jobSheet" class="sheet hidden" aria-label="המשימה">
-  <div class="grip"></div>
+  <button class="grip" type="button" aria-label="להקטין או להגדיל את החלונית"></button>
   <h2 id="jTitle"></h2>
   <p class="sub" id="jMeta"></p>
   <div id="jNotes" class="note hidden"></div>
@@ -807,7 +817,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
 <!-- ============ Manager: the courier's report ============ -->
 <section id="reportSheet" class="sheet hidden" aria-label="דוח חלוקה">
-  <div class="grip"></div>
+  <button class="grip" type="button" aria-label="להקטין או להגדיל את החלונית"></button>
   <h2 id="rTitle"></h2>
   <p class="sub" id="rMeta"></p>
   <div class="stats">
@@ -917,6 +927,17 @@ svg.leaflet-image-layer.leaflet-interactive path {
   /* ---------- map ---------- */
   var map = L.map("map", { zoomControl: false, attributionControl: true }).setView([29.5577, 34.9519], 14); // Eilat
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+  // Fit a shape into the part of the map that is not covered by the top bar or the bottom sheet.
+  function fitVisible(bounds) {
+    var top = 20, bottom = 20;
+    document.querySelectorAll(".top:not(.hidden)").forEach(function (t) { top = Math.max(top, t.getBoundingClientRect().bottom + 12); });
+    document.querySelectorAll(".sheet:not(.hidden)").forEach(function (t) { bottom = Math.max(bottom, innerHeight - t.getBoundingClientRect().top + 12); });
+    map.fitBounds(bounds, { paddingTopLeft: [24, top], paddingBottomRight: [24, bottom] });
+  }
+  document.addEventListener("click", function (e) {
+    var g = e.target.closest && e.target.closest(".grip");
+    if (g) g.parentElement.classList.toggle("mini");
+  });
   var zoneStyle = { color: "#E08A00", weight: 3, fillColor: "#FFB020", fillOpacity: 0.22 };
 
   /* ---------- streets inside the zone (OpenStreetMap / Overpass) ---------- */
@@ -976,26 +997,134 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function manager() {
     var el = map.getContainer();
     show($("createTop"), true); show($("createSheet"), true);
-    var mode = null, armed = false, poly = null, layer = null, circle = null, center = null, radius = 400, stats = null;
-    var drawing = false, path = [], live = null;
+    var mode = "points", poly = null, layer = null, circle = null, center = null, radius = 400, stats = null;
+
 
     // remembered convenience values
     $("fPhone").value = lsGet("zone_phone", "");
     $("fDate").value = new Date().toISOString().slice(0, 10);
     renderRecent();
 
-    // Pick a way to mark: the map stops moving and the next touch draws. Until then the map pans and zooms normally.
+    /* Marking: "points" = pin the first point, then add points one by one (zoom in and out freely between taps),
+       close by tapping the first point. Every point stays draggable to fine-tune. "circle" = tap the center. */
+    var pts = [], marks = [], open = null, closing = null;
     function setMode(m) {
-      mode = m; armed = !!m;
-      $("mFree").setAttribute("aria-pressed", m === "free");
+      mode = m;
+      $("mFree").setAttribute("aria-pressed", m === "points");
       $("mCircle").setAttribute("aria-pressed", m === "circle");
-      $("hint").textContent = m === "free" ? "עכשיו מקיפים באצבע את האזור, בתנועה אחת" : m === "circle" ? "נוגעים במרכז האזור, ואז מכוונים רדיוס" : "מזיזים את המפה לאזור, ואז בוחרים איך לסמן";
-      show($("hint"), !poly);
-      if (armed) { map.dragging.disable(); el.style.touchAction = "none"; } else { map.dragging.enable(); el.style.touchAction = ""; }
+      pointHint();
     }
-    function disarm() { armed = false; map.dragging.enable(); el.style.touchAction = ""; $("mFree").setAttribute("aria-pressed", false); $("mCircle").setAttribute("aria-pressed", false); }
-    $("mFree").onclick = function () { clearZone(); setMode("free"); };
+    function pointHint() {
+      var h = $("hint");
+      if (poly) { show(h, false); show($("ptTools"), false); return; }
+      show(h, true);
+      if (mode === "circle") h.textContent = "נוגעים במרכז האזור, ואז מכוונים רדיוס";
+      else if (!pts.length) h.textContent = "נוגעים במפה כדי לנעוץ את הנקודה הראשונה";
+      else if (pts.length < 3) h.textContent = "עוד נקודה לאורך הגבול (אפשר להגדיל את המפה בין נקודה לנקודה)";
+      else h.textContent = "ממשיכים, או נוגעים בנקודה הראשונה כדי לסגור";
+      show($("ptTools"), mode === "points" && pts.length > 0);
+      $("ptClose").disabled = pts.length < 3;
+      $("ptClose").style.opacity = pts.length < 3 ? .45 : 1;
+    }
+    $("mFree").onclick = function () { clearZone(); setMode("points"); };
     $("mCircle").onclick = function () { clearZone(); setMode("circle"); };
+
+    // Do two segments cross? (local flat approximation, fine at city scale)
+    function crosses(a, b, c, d) {
+      function o(p, q, r) { var v = (q[1] - p[1]) * (r[0] - q[0]) - (q[0] - p[0]) * (r[1] - q[1]); return v > 0 ? 1 : v < 0 ? -1 : 0; }
+      return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
+    }
+    // Would the edge p→q cross any edge of the path (except the ones it touches)?
+    function edgeCrosses(path, p, q, skipI, skipJ) {
+      for (var i = 0; i + 1 < path.length; i++) {
+        if (i === skipI || i === skipJ) continue;
+        if (crosses(p, q, path[i], path[i + 1])) return true;
+      }
+      return false;
+    }
+    function selfCrossing(ring) {
+      var n = ring.length;
+      for (var i = 0; i < n; i++) for (var j = i + 1; j < n; j++) {
+        if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+        if (crosses(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n])) return true;
+      }
+      return false;
+    }
+    function openCrossing(path) {
+      for (var i = 0; i + 1 < path.length; i++) for (var j = i + 2; j + 1 < path.length; j++)
+        if (crosses(path[i], path[i + 1], path[j], path[j + 1])) return true;
+      return false;
+    }
+    function vxIcon(i) {
+      var cls = "vx" + (i === 0 ? " first" + (pts.length >= 3 && !poly ? " closable" : "") : "");
+      return L.divIcon({ className: "", html: '<div class="' + cls + '"></div>', iconSize: i === 0 ? [28, 28] : [22, 22] });
+    }
+    function redraw() {
+      // (icons are not re-created here: that would cut a drag in progress)
+      if (poly) {
+        if (open) { map.removeLayer(open); open = null; }
+        if (closing) { map.removeLayer(closing); closing = null; }
+        if (layer) layer.setLatLngs(pts); else layer = L.polygon(pts, zoneStyle).addTo(map);
+        return;
+      }
+      if (!open) open = L.polyline(pts, { color: "#E08A00", weight: 4 }).addTo(map); else open.setLatLngs(pts);
+      var cl = pts.length >= 3 ? [pts[pts.length - 1], pts[0]] : [];
+      if (!closing) closing = L.polyline(cl, { color: "#E08A00", weight: 2, dashArray: "6 8", opacity: .7 }).addTo(map); else closing.setLatLngs(cl);
+    }
+    function addMarker(i) {
+      var m = L.marker(pts[i], { icon: vxIcon(i), draggable: true, keyboard: false, autoPan: true }).addTo(map);
+      m.on("click", function () { if (i === 0 && !poly && pts.length >= 3) closeZone(); });
+      var before = null;
+      m.on("dragstart", function () { before = pts[i].slice(); });
+      m.on("drag", function (e) { pts[i] = [e.latlng.lat, e.latlng.lng]; redraw(); });
+      m.on("dragend", function () {
+        if ((poly && selfCrossing(pts)) || (!poly && openCrossing(pts))) {
+          pts[i] = before; m.setLatLng(before); redraw(); $("smart").textContent = "הגבול לא יכול לחצות את עצמו – הנקודה חזרה למקום";
+          return;
+        }
+        if (poly) { poly = pts.slice(); afterZone(); }
+      });
+      marks.push(m);
+    }
+    function tapPoint(latlng) {
+      var p = [latlng.lat, latlng.lng];
+      if (pts.length >= 3) {
+        var a = map.latLngToContainerPoint(pts[0]), b = map.latLngToContainerPoint(latlng);
+        if (a.distanceTo(b) < 30) { closeZone(); return; }
+      }
+      if (pts.length >= 2 && edgeCrosses(pts, pts[pts.length - 1], p, pts.length - 2, -1)) {
+        $("hint").textContent = "הקו הזה חוצה את הגבול – בוחרים נקודה אחרת";
+        return;
+      }
+      pts.push(p); addMarker(pts.length - 1);
+      marks.forEach(function (m, i) { m.setIcon(vxIcon(i)); });
+      redraw(); pointHint();
+    }
+    function closeZone() {
+      if (pts.length < 3) return;
+      if (edgeCrosses(pts, pts[pts.length - 1], pts[0], pts.length - 2, 0)) {
+        $("hint").textContent = "הסגירה תחצה את הגבול – להזיז נקודה או להוסיף עוד אחת"; return;
+      }
+      if (areaM2(pts) < 1500) { $("hint").textContent = "האזור קטן מדי"; return; }
+      poly = pts.slice();
+      redraw();
+      marks.forEach(function (m, i) { m.setIcon(vxIcon(i)); });
+      pointHint();
+      afterZone();
+      setTimeout(function () { fitVisible(layer.getBounds()); }, 30);
+    }
+    $("ptUndo").onclick = function () {
+      if (!pts.length) return;
+      if (poly) { poly = null; if (layer) { map.removeLayer(layer); layer = null; } show($("zoneState"), false); show($("emptyState"), true); }
+      pts.pop(); var m = marks.pop(); if (m) map.removeLayer(m);
+      marks.forEach(function (mm, i) { mm.setIcon(vxIcon(i)); });
+      redraw(); pointHint();
+    };
+    $("ptClose").onclick = closeZone;
+    map.on("click", function (e) {
+      if (mode === "circle" && !poly) { center = [e.latlng.lat, e.latlng.lng]; setCircle(); return; }
+      if (mode === "points" && !poly) tapPoint(e.latlng);
+    });
 
     // search a place
     $("searchForm").onsubmit = function (e) {
@@ -1017,39 +1146,12 @@ svg.leaflet-image-layer.leaflet-interactive path {
         .catch(function () { var box = $("results"); box.textContent = ""; var b = document.createElement("button"); b.textContent = "אין חיבור לחיפוש כרגע"; box.appendChild(b); show(box, true); });
     };
 
-    // free draw with a finger (or mouse): drag to circle the area; the map does not move while drawing
-    function ll(e) { var t = e.touches ? e.touches[0] : e; var r = el.getBoundingClientRect(); var p = map.containerPointToLatLng([t.clientX - r.left, t.clientY - r.top]); return [p.lat, p.lng]; }
-    function down(e) {
-      if (poly || !armed) return;
-      if (mode === "circle") { center = ll(e); disarm(); setCircle(); e.preventDefault(); return; }
-      drawing = true; path = [ll(e)];
-      live = L.polyline([path], { color: "#E08A00", weight: 4, dashArray: "6 6" }).addTo(map);
-      e.preventDefault();
-    }
-    function move(e) {
-      if (!drawing) return;
-      var p = ll(e), last = path[path.length - 1];
-      if (dist(p, last) > 8) { path.push(p); live.setLatLngs(path); }
-      e.preventDefault();
-    }
-    function up() {
-      if (!drawing) return;
-      drawing = false;
-      if (live) { map.removeLayer(live); live = null; }
-      var s = simplify(path, 12);
-      if (s.length < 3 || areaM2(s) < 2000) { $("hint").textContent = "האזור קטן מדי – להקיף שוב, בתנועה אחת"; return; }
-      disarm();
-      if (s.length > 90) s = simplify(path, 30);
-      setPoly(s);
-    }
-    el.addEventListener("pointerdown", function (e) { if (e.pointerType === "touch" && e.isPrimary === false) return; down(e); });
-    el.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+
 
     function setCircle() {
       if (circle) map.removeLayer(circle);
       circle = L.circle(center, Object.assign({ radius: radius }, zoneStyle)).addTo(map);
-      show($("circleTools"), true);
+      show($("circleTools"), true); show($("hint"), false);
       $("radius").value = radius; $("radiusVal").textContent = radius >= 1000 ? (radius / 1000).toFixed(1) + " ק״מ" : radius + " מ׳";
       poly = circlePoly(center, radius, 40);
       afterZone();
@@ -1084,6 +1186,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
           $("sTime").textContent = fmtDur(stats.min);
           var tip = top.length ? top.length + " רחובות, בעיקר " + top.slice(0, 3).join(", ") : "";
           if (stats.min > 240) tip += (tip ? ". " : "") + "אזור גדול לשליח אחד – כדאי לחלק לשניים";
+          var km2 = areaM2(poly) / 1e6;
+          if (!segs.length) tip = "אין רחובות מגורים בתוך האזור – כדאי להזיז את הגבול";
+          else if (km2 > 0.05 && r.buildings && r.buildings / km2 < 150) tip += (tip ? ". " : "") + "חלק גדול מהאזור בלי בתים – אפשר לצמצם את הגבול";
           $("smart").textContent = tip;
           if (!$("fTitle").value && top[0]) $("fTitle").placeholder = "פליירים – " + top[0];
         }).catch(function () {
@@ -1097,12 +1202,16 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
     function clearZone() {
       poly = null; center = null; stats = null;
+      marks.forEach(function (m) { map.removeLayer(m); }); marks = []; pts = [];
+      if (open) { map.removeLayer(open); open = null; }
+      if (closing) { map.removeLayer(closing); closing = null; }
       if (layer) { map.removeLayer(layer); layer = null; }
       if (circle) { map.removeLayer(circle); circle = null; }
-      show($("zoneState"), false); show($("emptyState"), true); show($("circleTools"), false); show($("hint"), true);
+      show($("zoneState"), false); show($("emptyState"), true); show($("circleTools"), false);
       $("createMsg").textContent = "";
+      pointHint();
     }
-    $("redo").onclick = function () { clearZone(); setMode(null); };
+    $("redo").onclick = function () { clearZone(); setMode(mode || "points"); };
 
     function buildLink() {
       var phone = $("fPhone").value.replace(/[^\d+]/g, "");
@@ -1158,7 +1267,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         box.appendChild(b);
       });
     }
-    setMode(null);
+    setMode("points");
   }
 
   /* ================= courier ================= */
@@ -1167,7 +1276,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     show($("jobSheet"), true);
     var poly = job.c ? circlePoly([job.c[0], job.c[1]], job.c[2], 40) : decPoly(job.z || "");
     var zone = job.c ? L.circle([job.c[0], job.c[1]], Object.assign({ radius: job.c[2] }, zoneStyle)).addTo(map) : L.polygon(poly, zoneStyle).addTo(map);
-    map.fitBounds(zone.getBounds(), { paddingTopLeft: [20, 30], paddingBottomRight: [20, 300] });
+    setTimeout(function () { fitVisible(zone.getBounds()); }, 30);
     $("jTitle").textContent = job.t || "חלוקת פליירים";
     var meta = [];
     if (job.n) meta.push(job.n + " פליירים");
@@ -1280,7 +1389,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var zone = rep.c ? L.circle([rep.c[0], rep.c[1]], Object.assign({ radius: rep.c[2] }, zoneStyle)).addTo(map) : L.polygon(decPoly(rep.z || ""), zoneStyle).addTo(map);
     var tr = decPoly(rep.tr || "");
     if (tr.length) L.polyline(pieces(tr), { color: "#1E9E5A", weight: 6, opacity: .9 }).addTo(map);
-    map.fitBounds(zone.getBounds(), { paddingTopLeft: [20, 30], paddingBottomRight: [20, 260] });
+    setTimeout(function () { fitVisible(zone.getBounds()); }, 30);
     $("rTitle").textContent = "דוח: " + (rep.t || "חלוקת פליירים");
     $("rMeta").textContent = [rep.n ? rep.n + " פליירים" : "", rep.d ? rep.d.split("-").reverse().join("/") : ""].filter(Boolean).join(" · ");
     $("rPct").textContent = rep.pc >= 0 ? rep.pc + "%" : "–";
