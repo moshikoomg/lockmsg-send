@@ -763,6 +763,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .vx { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 4px solid #E08A00; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
   .vx.first { width: 28px; height: 28px; background: #E08A00; border-color: #fff; }
   .vx { width: 24px; height: 24px; }
+  .leaflet-pane { direction: ltr; }
+  .leaflet-tooltip.cnt { background: #10221E; color: #fff; border: 0; border-radius: 9px; padding: 1px 6px; font: 800 12px Rubik, sans-serif; box-shadow: none; }
+  .leaflet-tooltip.cnt::before { display: none; }
+  .blist .brow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .blist .brow input { width: 76px; height: 38px; text-align: center; }
   .vx.first { width: 30px; height: 30px; }
   .mid { width: 16px; height: 16px; border-radius: 50%; background: rgba(255,255,255,.85); border: 3px solid #E08A00; }
   .step { font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -839,7 +844,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
     marginPct: 35,          // desired profit on top of costs
     vatPct: 18,
     weeklyHours: 20,        // capacity: hours of distribution you can do per week
-    flatsPerBuilding: 8,    // used only when the map has no flats count for a building (shown as an estimate)
+    flatsPerBuilding: 8,    // drawn areas: flats per building when the map has no count (shown as an estimate)
+    flatM2: 90,             // picked buildings without a flats count: footprint × floors ÷ this (estimate)
+    defaultLevels: 4,       // floors when the map doesn't say
     print: {                // ₪ per unit
       A6: { one: 0.18, two: 0.26 }, A5: { one: 0.25, two: 0.35 }, DL: { one: 0.3, two: 0.4 }, A4: { one: 0.45, two: 0.6 }
     },
@@ -1035,7 +1042,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     // hide the other mode's handles, keep its work in memory
     d.marks.concat(d.mids).forEach(function (x) { map.removeLayer(x); }); d.marks = []; d.mids = [];
     if (d.layer) { map.removeLayer(d.layer); d.layer = null; }
-    bldLayer.clearLayers(); bldShapes = {};
+    clearHandles(); bldLayer.clearLayers(); bldShapes = {};
     if (m === "bld") { enterBld(); return; }
     if (!d.pts.length) d.pts.push(visibleCenter()); else if (first) fitVisible(L.latLngBounds(d.pts));
     rebuild();
@@ -1048,6 +1055,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       hint(map.getZoom() < 16 ? "מגדילים את המפה כדי לראות בניינים" :
         T.n ? T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות דואר" + (T.est ? " (אומדן)" : "") + (draw.loading ? " · טוען…" : "")
             : draw.paint ? "גוררים אצבע על הבניינים · כפתור ״ברצף״ שוב כדי להזיז מפה" : draw.loading ? "טוען בניינים…" : draw.failed ? "לא הצלחתי לטעון בניינים – נוגעים במקום הבניין כדי לסמן ידנית" : "נוגעים בבניין כדי לסמן · שטח ריק = בניין שלא במפה");
+      if (draw.active && T.n) hint(T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות · גוררים פינות להתאמה לבניין");
       show($("ptTools"), true);
       $("ptClose").disabled = !T.n; $("ptClose").style.opacity = T.n ? 1 : .45;
       $("ptUndo").disabled = !T.n; $("ptUndo").style.opacity = T.n ? 1 : .45;
@@ -1062,7 +1070,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!draw) return;
     draw.marks.concat(draw.mids).forEach(function (m) { map.removeLayer(m); });
     if (draw.layer) map.removeLayer(draw.layer);
-    bldLayer.clearLayers(); bldShapes = {};
+    clearHandles(); bldLayer.clearLayers(); bldShapes = {};
     draw = null; setPaint(false);
     show($("drawTools"), false); show($("ptTools"), false); hint("");
   }
@@ -1171,23 +1179,39 @@ svg.leaflet-image-layer.leaflet-interactive path {
   var HOUSE = /^(house|detached|semidetached_house|bungalow|terrace|villa)$/;
   var NONRES = /^(commercial|retail|industrial|warehouse|school|kindergarten|public|hotel|garage|garages|shed|roof|construction|office|hospital|church|synagogue|mosque|civic|government|parking|service|transportation|university|college|sports_hall|carport|hangar|kiosk|toilets)$/;
   function bldMeta(tags) {
-    var kind = tags.building || "yes", f = parseInt(tags["building:flats"] || tags["building:units"] || "", 10);
-    if (f > 0) return { flats: f, est: false, kind: kind };
-    if (HOUSE.test(kind)) return { flats: 1, est: true, kind: kind };
-    if (NONRES.test(kind)) return { flats: 0, est: true, kind: kind };
-    return { flats: null, est: true, kind: kind }; // unknown → settings estimate
+    var kind = tags.building || "yes", f = parseInt(tags["building:flats"] || tags["building:units"] || "", 10), lv = parseInt(tags["building:levels"] || "", 10) || null;
+    if (f > 0) return { flats: f, est: false, kind: kind, levels: lv };
+    if (HOUSE.test(kind)) return { flats: 1, est: true, kind: kind, levels: lv };
+    if (NONRES.test(kind)) return { flats: 0, est: true, kind: kind, levels: lv };
+    return { flats: null, est: true, kind: kind, levels: lv }; // unknown → estimate from the building's real size
   }
-  function flatsOf(b) { return b.manual || b.flats == null ? (+db.settings.flatsPerBuilding || 0) : b.flats; }
+  // Mailboxes of one outline. One outline can be a single building or a block of joined buildings,
+  // so without a count the estimate follows its real footprint: area × floors ÷ average flat size.
+  function flatsOf(b) {
+    if (b.override != null) return b.override;
+    if (b.flats != null && !b.manual) return b.flats;
+    var S = db.settings, lv = b.levels || +S.defaultLevels || 1;
+    return Math.max(1, Math.round(areaM2(b.poly) * lv * 0.8 / Math.max(20, +S.flatM2 || 90)));
+  }
+  function isEst(b) { return b.override == null && (b.manual || b.est); }
+  function selOf(id) { return draw ? draw.sel.find(function (x) { return x.id === id; }) : null; }
   var bldStyle = { color: "#55716A", weight: 1, fillColor: "#FFFFFF", fillOpacity: 0.45 };
   var bldStyleNon = { color: "#9AA8A4", weight: 1, fillColor: "#D9DEDC", fillOpacity: 0.35, dashArray: "3 3" };
   var bldStyleSel = { color: "#B86E00", weight: 2, fillColor: "#FFB020", fillOpacity: 0.75, dashArray: null };
   function isSel(id) { return draw && draw.sel.some(function (b) { return b.id === id; }); }
   function styleFor(b) { return isSel(b.id) ? bldStyleSel : (b.flats === 0 && !b.manual ? bldStyleNon : bldStyle); }
   function drawBld(b) {
-    if (bldShapes[b.id]) { bldShapes[b.id].setStyle(styleFor(b)); return; }
-    var s = L.polygon(b.poly, styleFor(b)).addTo(bldLayer);
-    s.on("click", function (e) { L.DomEvent.stop(e); toggleBld(b); });
-    bldShapes[b.id] = s;
+    var s = bldShapes[b.id];
+    if (!s) { s = L.polygon(b.poly, styleFor(b)).addTo(bldLayer); s.on("click", function (e) { L.DomEvent.stop(e); toggleBld(b); }); bldShapes[b.id] = s; }
+    else s.setStyle(styleFor(b));
+    labelBld(b.id);
+  }
+  // selected outline shows its mailbox count in the middle (so a block of joined buildings is visible as such)
+  function labelBld(id) {
+    var s = bldShapes[id], b = selOf(id); if (!s) return;
+    if (!b) { if (s.getTooltip()) s.unbindTooltip(); return; }
+    var t = (isEst(b) ? "~" : "") + flatsOf(b);
+    if (s.getTooltip()) s.setTooltipContent(t); else s.bindTooltip(t, { permanent: true, direction: "center", className: "cnt", interactive: false });
   }
   function toggleBld(b, fromPaint) {
     if (!draw || draw.mode !== "bld" || (draw.paint && !fromPaint)) return;
@@ -1195,14 +1219,35 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (i >= 0) {
       draw.sel.splice(i, 1);
       if (b.manual) { if (bldShapes[b.id]) bldLayer.removeLayer(bldShapes[b.id]); delete bldShapes[b.id]; }
+      if (draw.active === b) clearHandles();
     } else draw.sel.push(b);
-    if (bldShapes[b.id]) bldShapes[b.id].setStyle(styleFor(b));
+    if (bldShapes[b.id]) { bldShapes[b.id].setStyle(styleFor(b)); labelBld(b.id); }
     drawHint();
   }
   function addManual(p) {
     var h = 9 / R * 180 / Math.PI, w = h / Math.cos(rad(p[0])); // ~18m square
     var b = { id: "m" + uid(), poly: [[p[0] - h, p[1] - w], [p[0] - h, p[1] + w], [p[0] + h, p[1] + w], [p[0] + h, p[1] - w]], flats: null, est: true, kind: "manual", manual: true, street: "" };
-    draw.sel.push(b); drawBld(b); drawHint();
+    draw.sel.push(b); drawBld(b); showHandles(b); drawHint();
+  }
+  // corners of a manual building can be dragged to match the real shape; the dot mid-edge adds a corner
+  function clearHandles() { if (!draw) return; (draw.handles || []).forEach(function (m) { map.removeLayer(m); }); draw.handles = []; draw.active = null; }
+  function showHandles(b) {
+    clearHandles(); draw.active = b; var hs = draw.handles = [];
+    function refresh() { var s = bldShapes[b.id]; if (s) { s.setLatLngs(b.poly); if (s.getTooltip()) s.unbindTooltip(); labelBld(b.id); } }
+    b.poly.forEach(function (q, k) {
+      var m = L.marker(q, { icon: vxIcon, draggable: true, keyboard: false, zIndexOffset: 1000 }).addTo(map), before;
+      m.on("dragstart", function () { before = b.poly[k].slice(); });
+      m.on("drag", function (e) { b.poly[k] = [e.latlng.lat, e.latlng.lng]; bldShapes[b.id].setLatLngs(b.poly); });
+      m.on("dragend", function () { if (b.poly.length >= 4 && selfCrossing(b.poly)) b.poly[k] = before; refresh(); showHandles(b); drawHint(); });
+      hs.push(m);
+    });
+    midsOf(b.poly).forEach(function (o) {
+      var m = L.marker(o.p, { icon: midIcon, draggable: true, keyboard: false, zIndexOffset: 900 }).addTo(map), snap;
+      m.on("dragstart", function () { snap = b.poly.map(function (q) { return q.slice(); }); b.poly.splice(o.i + 1, 0, o.p.slice()); });
+      m.on("drag", function (e) { b.poly[o.i + 1] = [e.latlng.lat, e.latlng.lng]; bldShapes[b.id].setLatLngs(b.poly); });
+      m.on("dragend", function () { if (selfCrossing(b.poly)) b.poly = snap; refresh(); showHandles(b); drawHint(); });
+      hs.push(m);
+    });
   }
   function loadBuildings() {
     if (!draw || draw.mode !== "bld") return;
@@ -1215,17 +1260,22 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var s = Infinity, n = -Infinity, w = Infinity, e = -Infinity;
     cells.forEach(function (c) { bldCells[c[0] + "|" + c[1]] = 2; s = Math.min(s, c[0]); n = Math.max(n, c[0] + 1); w = Math.min(w, c[1]); e = Math.max(e, c[1] + 1); });
     draw.loading = (draw.loading || 0) + 1; drawHint();
-    var q = '[out:json][timeout:25];way["building"](' + (s * CELL).toFixed(4) + "," + (w * CELL).toFixed(4) + "," + (n * CELL).toFixed(4) + "," + (e * CELL).toFixed(4) + ");out geom tags;";
+    var bbx = (s * CELL).toFixed(4) + "," + (w * CELL).toFixed(4) + "," + (n * CELL).toFixed(4) + "," + (e * CELL).toFixed(4);
+    var q = '[out:json][timeout:25];(way["building"](' + bbx + ');relation["building"](' + bbx + '););out geom tags;';
     fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } })
       .then(function (r) { if (!r.ok) throw new Error("osm"); return r.json(); })
       .then(function (j) {
         cells.forEach(function (c) { bldCells[c[0] + "|" + c[1]] = 1; });
         (j.elements || []).forEach(function (el) {
-          if (!el.geometry || el.geometry.length < 4) return;
-          var id = "w" + el.id; if (bldAll[id]) return;
-          var tg = el.tags || {}, m = bldMeta(tg), poly = el.geometry.map(function (g) { return [g.lat, g.lon]; });
+          var geom = el.geometry;
+          if (el.type === "relation") { // multipolygon building: use its biggest outer ring
+            geom = null; (el.members || []).forEach(function (mb) { if (mb.role === "outer" && mb.geometry && (!geom || mb.geometry.length > geom.length)) geom = mb.geometry; });
+          }
+          if (!geom || geom.length < 4) return;
+          var id = (el.type === "relation" ? "r" : "w") + el.id; if (bldAll[id]) return;
+          var tg = el.tags || {}, m = bldMeta(tg), poly = geom.map(function (g) { return [g.lat, g.lon]; });
           if (poly.length > 1 && poly[0][0] === poly[poly.length - 1][0] && poly[0][1] === poly[poly.length - 1][1]) poly.pop();
-          bldAll[id] = { id: id, poly: poly, flats: m.flats, est: m.est, kind: m.kind, street: tg["addr:street"] || "" };
+          bldAll[id] = { id: id, poly: poly, flats: m.flats, est: m.est, kind: m.kind, levels: m.levels, street: tg["addr:street"] || "" };
         });
         if (draw && draw.mode === "bld") Object.keys(bldAll).forEach(function (id) { drawBld(bldAll[id]); });
       })
@@ -1276,7 +1326,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function selTotals(sel) {
     var flats = 0, est = false;
-    sel.forEach(function (b) { flats += flatsOf(b); if (b.manual || b.est) est = true; });
+    sel.forEach(function (b) { flats += flatsOf(b); if (isEst(b)) est = true; });
     return { n: sel.length, flats: flats, est: est };
   }
   // shape that holds all chosen buildings (for the map label, route and density)
@@ -1291,7 +1341,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
     return lo.concat(up).map(function (q) { return [q[1], q[0]]; });
   }
   function finishBuildings() {
-    var sel = draw.sel.map(function (b) { return { id: b.id, poly: b.poly, flats: b.flats, est: b.est, kind: b.kind, manual: !!b.manual, street: b.street || "" }; });
+    clearHandles();
+    var sel = draw.sel.map(function (b) { return { id: b.id, poly: b.poly.map(function (q) { return q.slice(); }), flats: b.flats, est: b.est, kind: b.kind, levels: b.levels || null, override: b.override != null ? b.override : null, manual: !!b.manual, street: b.street || "" }; });
     // walking distance between the buildings (nearest next), so far-apart buildings cost their walk
     var cs = sel.map(function (b) { return centroid(b.poly); }), left = cs.slice(1), cur = cs[0], m = 0;
     while (left.length) { var bi = 0, bd = Infinity; left.forEach(function (c, i) { var d = dist(cur, c); if (d < bd) { bd = d; bi = i; } }); m += bd; cur = left.splice(bi, 1)[0]; }
@@ -1310,7 +1361,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!info || !info.ok || !info.buildings) return { full: 0, basis: "" };
     if (info.picked && p.buildings) {
       var T = selTotals(p.buildings);
-      return { full: Math.max(10, T.flats), basis: T.est ? "אומדן: " + info.flatsKnown + " בניינים עם נתון דירות, לשאר " + S.flatsPerBuilding + " דירות לבניין" : "לפי נתוני דירות במפה", exact: true };
+      return { full: Math.max(10, T.flats), basis: T.est ? "אומדן: " + info.flatsKnown + " בניינים עם מספר דירות במפה, לשאר לפי שטח הבניין × " + S.defaultLevels + " קומות" : "לפי מספרי הדירות שבמפה", exact: true };
     }
     var known = info.flats, missing = info.buildings - info.flatsKnown, full = known + missing * (+S.flatsPerBuilding || 0);
     var basis = missing === 0 ? "לפי נתוני דירות במפה" : "אומדן: " + info.buildings + " בניינים" + (info.flatsKnown ? " (" + info.flatsKnown + " עם נתון)" : "") + " × " + S.flatsPerBuilding + " דירות";
@@ -1476,7 +1527,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
       '<div class="stat"><b>' + info.streetKm.toFixed(1) + '</b><span>' + (p.buildings ? "ק״מ הליכה" : "ק״מ רחובות") + '</span></div>' +
       '<div class="stat"><b>' + pc.hours.toFixed(1) + '</b><span>שעות חלוקה</span><div class="est">אומדן</div></div>' +
       '<div class="stat"><b>' + money(pc.cost * (1 + S.marginPct / 100)) + '</b><span>מחיר (לפני מע״מ)</span></div></div>' +
-      (info.streets.length ? '<p class="sub">רחובות: ' + esc(info.streets.slice(0, 4).join(", ")) + "</p>" : "");
+      (info.streets.length ? '<p class="sub">רחובות: ' + esc(info.streets.slice(0, 4).join(", ")) + "</p>" : "") +
+      (p.buildings ? '<h3>תיבות דואר לפי בניין</h3><p class="sub">מספר שמסומן ~ הוא אומדן. מכירים את הבניין? מתקנים כאן.</p><div class="blist">' + p.buildings.map(function (b, k) {
+        return '<div class="brow"><b>' + (k + 1) + '</b><span class="grow" style="flex:1">' + esc(b.street || (b.manual ? "בניין שסומן ידנית" : "בניין")) + (isEst(b) ? ' <span class="est" style="display:inline">אומדן</span>' : "") + '</span><input class="field" inputmode="numeric" data-bi="' + k + '" value="' + flatsOf(b) + '"></div>';
+      }).join("") + "</div>" : "");
     var libHtml = db.flyers.map(function (f) {
       return '<button type="button" data-f="' + f.id + '" aria-pressed="' + (p.flyerId === f.id) + '"><div class="thumb" style="' + (f.thumb ? "background-image:url(" + f.thumb + ")" : "") + '">' + (f.thumb ? "" : "PDF") + "</div>" + esc(f.name.slice(0, 14)) + "</button>";
     }).join("");
@@ -1507,6 +1561,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
     }
     sum();
     $("pName").oninput = function () { p.name = this.value; save(); };
+    $("view").querySelectorAll("[data-bi]").forEach(function (inp) {
+      inp.onchange = function () {
+        var old = selTotals(p.buildings).flats, b = p.buildings[+inp.dataset.bi], v = parseInt(inp.value.replace(/\D/g, ""), 10);
+        b.override = isNaN(v) ? null : v;
+        var now = selTotals(p.buildings).flats; p.info.flatsTotal = now;
+        if (p.qty === old) { p.qty = now; $("pQty").value = now; }
+        save("תיבות דואר בבניין"); editPoint(p.id, ui.isNew);
+      };
+    });
     $("pQty").oninput = function () { p.qty = +this.value.replace(/\D/g, "") || 0; save(); sum(); };
     function seg(elId, key) {
       $(elId).querySelectorAll("button").forEach(function (b) {
@@ -1637,7 +1700,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var h = '<h2>הגדרות תמחור</h2><p class="sub">כל המחירים מחושבים מכאן. שינוי מעדכן מיד את כל הקמפיינים.</p><div class="setg">' +
       row("hourly", "עלות שעת עבודה (₪)") + row("dropsPerHour", "פליירים לשעה") + row("walkKmh", "קצב הליכה (קמ״ש)", 0.1) +
       row("travelPerPoint", "נסיעה לכל נקודה (₪)") + row("travelPerKm", "נסיעה לק״מ במסלול (₪)", 0.1) + row("marginPct", "רווח רצוי (%)") +
-      row("vatPct", "מע״מ (%)") + row("weeklyHours", "קיבולת שבועית (שעות)") + row("flatsPerBuilding", "דירות לבניין (לאומדן כשאין נתון)") + "</div>" +
+      row("vatPct", "מע״מ (%)") + row("weeklyHours", "קיבולת שבועית (שעות)") + row("flatM2", "שטח ממוצע לדירה, מ״ר (לאומדן)") + row("defaultLevels", "קומות בבניין כשאין נתון") + row("flatsPerBuilding", "דירות לבניין באזור מצויר") + "</div>" +
       '<h3>הדפסה – מחיר ליחידה (₪)</h3><table><tr><th>גודל</th><th>צד אחד</th><th>דו צדדי</th></tr>' +
       Object.keys(S.print).map(function (sz) { return "<tr><td>" + sz + "</td><td><input class='field' type='number' step='0.01' data-pz='" + sz + "' data-sd='one' value='" + S.print[sz].one + "'></td><td><input class='field' type='number' step='0.01' data-pz='" + sz + "' data-sd='two' value='" + S.print[sz].two + "'></td></tr>"; }).join("") + "</table>" +
       '<h3>תוספת לפי נייר (₪ ליחידה)</h3><div class="setg">' + Object.keys(S.paper).map(function (pp) { return "<label>" + esc(pp) + "</label><input class='field' type='number' step='0.01' data-pp='" + esc(pp) + "' value='" + S.paper[pp] + "'>"; }).join("") + "</div>" +
