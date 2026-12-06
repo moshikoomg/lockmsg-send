@@ -723,6 +723,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .link { border: 0; background: none; color: var(--brand-2); font-weight: 700; font-size: 14px; padding: 6px; }
   .link.bad { color: var(--bad); }
 
+  .stp { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 10px 0; }
+  .stp .st { font-size: 10.5px; line-height: 1.25; text-align: center; color: var(--muted); padding: 6px 2px; border-radius: 8px; background: #F3F1EB; }
+  .stp .st span { display: block; font-weight: 800; font-size: 12px; }
+  .stp .st.done { background: #E5F5EC; color: #146B3E; } .stp .st.now { background: var(--brand); color: #fff; }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
   .stat { background: var(--chip); border-radius: 12px; padding: 9px 6px; text-align: center; }
   .stat b { display: block; font-size: 17px; font-weight: 800; color: var(--brand); }
@@ -939,7 +943,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     sb.auth.onAuthStateChange(function (ev, session) {
       var was = me && me.id; me = session ? session.user : null; acctMark();
       if (me && me.id !== was) {
-        cloudPull().then(loadJobReport);
+        cloudPull().then(loadJobReport); mkLoad().then(function () { if (ui.view === "account") accountView(); });
         if (/access_token|type=magiclink/.test(location.hash)) history.replaceState(null, "", location.pathname);
         if (ev === "SIGNED_IN") toast("מחובר: " + me.email);
       }
@@ -951,8 +955,12 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!sb) { setView('<h2>חשבון</h2><p class="sub">אין חיבור לשרת כרגע.</p><button class="btn out" id="aBack" type="button">חזרה</button>'); $("aBack").onclick = renderCampaign; return; }
     if (me) {
       setView('<h2>החשבון שלי</h2><p class="sub">' + esc(me.email || "") + "</p>" +
+        '<button class="btn out" id="aMy" type="button">🧾 ההזמנות שלי</button>' +
+        '<button class="btn out" id="aBoard" type="button">🚚 ' + (mk.dist ? "לוח מחלק" : "הצטרפות כמחלק") + "</button>" +
+        (mk.admin ? '<button class="btn" id="aAdmin" type="button">🛠 ניהול המרקטפלייס</button>' : "") +
         '<div class="infobox">הקמפיינים נשמרים בענן ונפתחים בכל מכשיר שמתחברים בו עם אותו מייל.' + (cloudState ? "<br><b>" + esc(cloudState) + "</b>" : "") + "</div>" +
         '<button class="btn out" id="aBack" type="button">חזרה</button><button class="link bad" id="aOut" type="button">התנתקות</button>');
+      $("aMy").onclick = myOrdersView; $("aBoard").onclick = boardView; if ($("aAdmin")) $("aAdmin").onclick = function () { mAdminView("orders"); };
       $("aOut").onclick = function () { sb.auth.signOut().then(function () { me = null; acctMark(); toast("התנתקת"); renderCampaign(); }); };
     } else {
       setView('<h2>התחברות</h2><p class="sub">מקלידים מייל ומקבלים קישור כניסה. אין סיסמה.</p>' +
@@ -1841,7 +1849,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       (jobReport ? '<br><span style="color:#146B3E;font-weight:700">🚶 שליח: ' + Object.keys(jobReport.done || {}).length + "/" + T.pts.reduce(function (s, p) { return s + (p.buildings ? p.buildings.length : 0); }, 0) + " בניינים" + (jobReport.ended ? " · הסתיים " + new Date(jobReport.ended).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : jobReport.started ? " · בחלוקה" : "") + "</span>" : "") + '</div></div>' +
       '<button class="link" id="editCamp" type="button">עריכה</button></div>' +
       '<div class="cacts"><button class="btn small" id="addPoint" type="button">+ נקודה</button>' +
-      (T.pts.length ? '<button class="btn small out" id="shareBtn" type="button">🔗 שליחה</button><button class="btn small out" id="moreBtn" type="button">' + (sheetOpen ? "סגירה ▾" : "פרטים ▴") + "</button>" : "") + "</div>";
+      (T.pts.length ? '<button class="btn small green" id="orderBtn" type="button">🛒 הזמנה</button><button class="btn small out" id="shareBtn" type="button">🔗 שליחה</button><button class="btn small out" id="moreBtn" type="button" style="flex:0 0 52px" aria-label="פרטים">' + (sheetOpen ? "▾" : "▴") + "</button>" : "") + "</div>";
     if (!T.pts.length) h += '<div class="infobox">מתחילים בבחירת קבוצת בניינים על המפה. לכל נקודה משייכים פלייר וכמות, והמחיר מתעדכן לבד.</div>';
     var order = T.route.ids;
     T.pts.forEach(function (p, i) {
@@ -1854,7 +1862,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<div class="acts"><button class="link" data-a="edit" data-id="' + p.id + '">עריכה</button><button class="link" data-a="dup" data-id="' + p.id + '">שכפול</button>' +
         '<button class="link" data-a="run" data-id="' + p.id + '">ביצוע</button><button class="link bad" data-a="del" data-id="' + p.id + '">מחיקה</button></div></div>';
     });
-    var bt = new Date(+"1796535322" * 1000 || Date.now());
+    var bt = new Date(+"1796536738" * 1000 || Date.now());
     if (T.pts.length) {
       h += '<div class="summary">' +
         line("סך פליירים", T.qty.toLocaleString("he-IL")) + line("נקודות הפצה", T.pts.length) +
@@ -1875,6 +1883,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     $("addPoint").onclick = function () { startDraw(null); };
     $("editCamp").onclick = editCampaign;
     if ($("moreBtn")) $("moreBtn").onclick = function () { sheetOpen = !sheetOpen; renderCampaign(); };
+    if ($("orderBtn")) $("orderBtn").onclick = function () { orderView(c, T); };
     $("sheet").classList.remove("tall"); $("sheet").classList.toggle("mini", !!T.pts.length && !sheetOpen); if (!sheetOpen) $("sheet").scrollTop = 0;
     if ($("routeBtn")) $("routeBtn").onclick = function () { openRoute(T); };
     if ($("quoteBtn")) $("quoteBtn").onclick = function () { sendQuote(c, T); };
@@ -2222,6 +2231,343 @@ svg.leaflet-image-layer.leaflet-interactive path {
       renderPoints();
     });
   }
+  /* ================= 🛒 marketplace (phase 1) =================
+     Customer orders → the platform (payment confirmed by you) → a distributor accepts and carries it end to end
+     (print, collect, distribute with GPS + photos) → customer has 48h to check → you approve and release the payout.
+     You are a distributor with exactly the same account type and screens any future distributor will have. */
+  var STEPS = [
+    ["received", "הזמנה התקבלה"], ["awaiting_assign", "ממתינה לשיבוץ מחלק"], ["accepted", "מחלק אישר"], ["printing", "הדפסה בתהליך"],
+    ["printed", "ההדפסה הושלמה"], ["collected", "הפליירים נאספו"], ["distributing", "החלוקה בתהליך"], ["distributed", "החלוקה הושלמה"],
+    ["awaiting_approval", "ממתינה לאישור ביצוע"], ["completed", "העסקה הושלמה"]];
+  var STEP_NAME = {}; STEPS.forEach(function (s) { STEP_NAME[s[0]] = s[1]; }); STEP_NAME.cancelled = "בוטלה";
+  var NEXT_ACTION = { accepted: "התחלתי להדפיס", printing: "ההדפסה הושלמה", printed: "אספתי את הפליירים", collected: "התחלתי לחלק", distributing: "סיימתי לחלק" };
+  var mk = { admin: false, dist: null, settings: null };
+  function rpcErr(e) { var m = (e && e.message) || ""; return /proof photo/.test(m) ? "צריך להעלות לפחות תמונת הוכחה אחת" : /capacity/.test(m) ? "הגעת למספר ההזמנות שאתה מבצע במקביל" : /not available/.test(m) ? "ההזמנה כבר לא פנויה" : /resolve/.test(m) ? "קודם סוגרים את הבעיה הפתוחה" : /login/.test(m) ? "צריך להתחבר" : "הפעולה לא הצליחה" + (m ? " (" + m + ")" : ""); }
+  function mkLoad() {
+    if (!sb || !me) { mk.admin = false; mk.dist = null; return Promise.resolve(); }
+    return Promise.all([
+      sb.rpc("fl_is_admin").then(function (r) { mk.admin = !r.error && r.data === true; }),
+      sb.from("fl_distributors").select("*").eq("user_id", me.id).maybeSingle().then(function (r) { mk.dist = r.data || null; }),
+      sb.from("fl_settings").select("data").eq("id", 1).maybeSingle().then(function (r) { mk.settings = (r.data && r.data.data) || {}; })
+    ]);
+  }
+  function stepper(status, hold) {
+    var idx = STEPS.findIndex(function (s) { return s[0] === status; });
+    return '<div class="stp">' + STEPS.map(function (s, i) { return '<div class="st ' + (i < idx ? "done" : i === idx ? "now" : "") + '"><span>' + (i + 1) + "</span>" + s[1] + "</div>"; }).join("") + "</div>" +
+      (hold ? '<div class="warnbox">⏸ ההזמנה מוקפאת עד שהמנהל יבדוק בעיה שדווחה</div>' : "") + (status === "cancelled" ? '<div class="warnbox">ההזמנה בוטלה</div>' : "");
+  }
+  function needLogin(back) { toast("צריך להתחבר קודם"); accountView(); }
+
+  /* ---------- 1. customer: place the order ---------- */
+  function orderView(c, T) {
+    if (!me) return needLogin();
+    ui = { view: "order" };
+    $("sheet").classList.remove("mini"); $("sheet").classList.add("tall");
+    var min = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+    setView('<h2>הזמנת הפצה</h2><p class="sub">' + T.pts.length + " נקודות · " + T.qty.toLocaleString("he-IL") + " פליירים</p>" +
+      '<div class="summary"><div class="line total"><span>מחיר כולל מע״מ</span><span>' + money(T.total) + "</span></div><div class=\"line\"><span>כולל הדפסה, איסוף וחלוקה</span><span></span></div></div>" +
+      (mk.admin ? '<label class="row" style="gap:8px;margin-top:12px"><input type="checkbox" id="oFor"> ההזמנה עבור לקוח אחר (אני המנהל)</label>' : "") +
+      '<label for="oName">שם מלא</label><input id="oName" class="field" maxlength="60" value="' + esc(c.client ? "" : "") + '">' +
+      '<label for="oBiz">שם העסק</label><input id="oBiz" class="field" maxlength="60" value="' + esc(c.client || "") + '">' +
+      '<label for="oPhone">טלפון</label><input id="oPhone" class="field" inputmode="tel" maxlength="15" value="' + esc(c.phone || "") + '">' +
+      '<div id="oMailWrap" class="hidden"><label for="oMail">מייל של הלקוח (כדי שיוכל לאשר ולדרג)</label><input id="oMail" class="field" type="email" dir="ltr"></div>' +
+      '<label for="oDate">עד מתי לחלק</label><input id="oDate" class="field" type="date" min="' + min + '" value="' + min + '">' +
+      '<p class="sub" id="oMsg" style="margin-top:8px"></p><button class="btn" id="oSend" type="button">שליחת ההזמנה</button><button class="btn out" id="oBack" type="button">חזרה</button>');
+    if ($("oFor")) $("oFor").onchange = function () { show($("oMailWrap"), this.checked); };
+    $("oBack").onclick = function () { $("sheet").classList.remove("tall"); renderCampaign(); };
+    $("oSend").onclick = function () {
+      var name = $("oName").value.trim(), biz = $("oBiz").value.trim(), phone = $("oPhone").value.replace(/[^\d+]/g, ""), date = $("oDate").value, forC = $("oFor") && $("oFor").checked;
+      if (!name || !phone || phone.length < 9) { $("oMsg").textContent = "חסרים שם וטלפון"; return; }
+      if (!date || date < min) { $("oMsg").textContent = "המועד צריך להיות לפחות יומיים מהיום"; return; }
+      this.disabled = true; $("oMsg").textContent = "שולח…";
+      buildLink(c, T, { img: true, streets: true, price: false }).then(function (o) {
+        o.pts = T.pts.map(function (p) { return { n: p.name, q: p.qty, spec: p.spec }; });
+        return sb.rpc("fl_create_order", { p_campaign: o, p_qty: T.qty, p_date: date, p_total: Math.round(T.total * 100) / 100, p_before_vat: Math.round(T.beforeVat * 100) / 100,
+          p_customer: { name: name, business: biz, phone: phone, email: forC ? $("oMail").value.trim() : "", forClient: forC ? "true" : "" } });
+      }).then(function (r) {
+        if (r.error) throw r.error;
+        c.lastOrder = r.data; save("הזמנה נשלחה");
+        orderSent(r.data, T, forC, phone);
+      }).catch(function (e) { $("oSend").disabled = false; $("oMsg").textContent = rpcErr(e); });
+    };
+  }
+  function orderLink(code) { return location.origin + location.pathname + "#o=" + code; }
+  function orderSent(code, T, forClient, phone) {
+    var s = mk.settings || {}, url = orderLink(code);
+    window.__lastOrder = code;
+    setView('<h2>✓ ההזמנה התקבלה</h2><p class="sub">מספר הזמנה: <b dir="ltr">' + code + "</b></p>" +
+      '<div class="infobox"><b>תשלום: ' + money(T.total) + "</b><br>" + (s.payBit ? "ביט: <b dir=\"ltr\">" + esc(s.payBit) + "</b><br>" : "") + (s.payBank ? "העברה בנקאית: " + esc(s.payBank) + "<br>" : "") +
+      (s.payBit || s.payBank ? "" : "פרטי התשלום יישלחו אליך בהודעה.<br>") + "ההזמנה עוברת לשיבוץ מחלק אחרי שהתשלום מאושר.</div>" +
+      '<button class="btn green" id="osWa" type="button">' + (forClient ? "שליחת קישור המעקב ללקוח" : "שמירת קישור המעקב בוואטסאפ") + '</button><button class="btn out" id="osOpen" type="button">מעקב אחרי ההזמנה</button><button class="link" id="osBack" type="button">חזרה לקמפיין</button>');
+    $("osWa").onclick = function () { var to = forClient ? (phone || "").replace(/\D/g, "").replace(/^0/, "972") : ""; window.open("https://wa.me/" + to + "?text=" + encodeURIComponent("מעקב אחרי הזמנת הפצת הפליירים:\n" + url), "_blank"); };
+    $("osOpen").onclick = function () { location.hash = "o=" + code; location.reload(); };
+    $("osBack").onclick = function () { $("sheet").classList.remove("tall"); renderCampaign(); };
+  }
+
+  /* ---------- 2. tracking page (#o=code) for the customer ---------- */
+  function openOrder(pub) {
+    openSummary(pub.campaign);
+    var layer = L.layerGroup().addTo(map), rep = pub.report;
+    if (rep) {
+      var tr = (rep.trail || []).map(function (t) { return [t[0], t[1]]; });
+      if (tr.length > 1) L.polyline(tr, { color: "#2B7BFF", weight: 4, opacity: 0.8, interactive: false }).addTo(layer);
+      decodePoints(pub.campaign).forEach(function (x) { x.bs.forEach(function (b) { if (rep.done && rep.done[x.pi + ":" + b.id]) L.polygon(b.poly, { color: "#146B3E", weight: 2, fillColor: "#1E9E5A", fillOpacity: 0.75, interactive: false }).addTo(layer); }); });
+    }
+    var proofUrl = function (p) { return sb.storage.from("fl-proofs").getPublicUrl(p).data.publicUrl; };
+    var done = rep ? Object.keys(rep.done || {}).length : 0, tot = decodePoints(pub.campaign).reduce(function (s, x) { return s + x.bs.length; }, 0);
+    var h = '<div class="cbar"><div class="grow"><b class="ct">' + esc(pub.business || pub.campaign.n || "הזמנה") + '</b><div class="sub">' + (pub.on_hold ? "⏸ מוקפאת · " : "") + esc(STEP_NAME[pub.status] || pub.status) + " · " + (pub.qty || 0).toLocaleString("he-IL") + ' פליירים</div></div><button class="btn small out" id="vMore" type="button">פרטים ▴</button></div>' +
+      stepper(pub.status, pub.on_hold);
+    if (rep && tot) h += '<p class="sub">🚶 ' + done + "/" + tot + " בניינים חולקו" + (rep.started ? " · התחלה " + new Date(rep.started).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : "") + (rep.ended ? " · סיום " + new Date(rep.ended).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : "") + "</p>";
+    if (pub.proofs.length) h += "<h3>תמונות מהחלוקה</h3><div class=\"lib\">" + pub.proofs.map(function (p) { return '<a href="' + esc(proofUrl(p)) + '" target="_blank" rel="noopener"><div class="thumb" style="width:76px;height:76px;background-image:url(' + esc(proofUrl(p)) + ')"></div></a>'; }).join("") + "</div>";
+    if (pub.status === "received" && pub.payment_status === "awaiting") h += '<div class="infobox">ממתין לאישור התשלום (' + money(pub.price_total) + ")</div>";
+    if (pub.status === "awaiting_approval") {
+      var due = pub.review_due_at ? new Date(pub.review_due_at) : null;
+      if (pub.is_customer && !pub.customer_approved_at && !pub.on_hold) h += '<div class="infobox">החלוקה הסתיימה. אפשר לבדוק עד ' + (due ? due.toLocaleString("he-IL", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "48 שעות") + '.</div><div class="cacts"><button class="btn small green" id="cOk" type="button">✓ הכל תקין</button><button class="btn small out" id="cBad" type="button">יש בעיה</button></div>';
+      else if (pub.customer_approved_at) h += '<div class="infobox">✓ אישרת את הביצוע. תודה!</div>';
+    }
+    if (pub.is_customer && (pub.status === "awaiting_approval" || pub.status === "completed")) {
+      var st = pub.rating ? pub.rating.stars : 0;
+      h += "<h3>דירוג השירות</h3><div class=\"seg\" id=\"rate\">" + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-s="' + n + '" aria-pressed="' + (n <= st) + '">' + "★" + "</button>"; }).join("") + "</div>" +
+        '<input id="rateTxt" class="field" style="margin-top:8px" maxlength="200" placeholder="מילה על השירות (לא חובה)" value="' + esc(pub.rating ? pub.rating.text || "" : "") + '">';
+    }
+    if (!pub.is_customer && pub.claimable) h += me ? '<button class="btn out" id="claim" type="button">זו ההזמנה שלי</button>' : '<button class="btn out" id="loginC" type="button">התחברות כדי לאשר ולדרג</button>';
+    h += "<h3>היסטוריה</h3>" + pub.events.filter(function (e) { return e.kind !== "decline"; }).map(function (e) {
+      var w = { payment: "התשלום אושר", issue: "דווחה בעיה", dispute: "הלקוח דיווח על בעיה", resolved: "הבעיה טופלה", customer_approved: "הלקוח אישר", rated: "דורג", payout: "התשלום למחלק שוחרר", assign: "שובץ מחלק" }[e.kind] || STEP_NAME[e.status] || e.status;
+      return '<div class="meta">' + new Date(e.at).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · " + esc(w) + (e.note ? " – " + esc(e.note) : "") + "</div>";
+    }).join("");
+    setView(h);
+    $("sheet").classList.add("mini");
+    $("vMore").onclick = function () { var open = $("sheet").classList.toggle("mini"); this.textContent = open ? "פרטים ▴" : "סגירה ▾"; };
+    var act = function (a, note) { return sb.rpc("fl_order_action", { p_order: pub.id, p_action: a, p_note: note || null, p_extra: {} }).then(function (r) { if (r.error) throw r.error; toast("נשמר"); setTimeout(function () { location.reload(); }, 600); }).catch(function (e) { toast(rpcErr(e)); }); };
+    if ($("cOk")) $("cOk").onclick = function () { act("approve"); };
+    if ($("cBad")) $("cBad").onclick = function () { var n = prompt("מה הבעיה?"); if (n) act("dispute", n); };
+    if ($("rate")) $("rate").querySelectorAll("[data-s]").forEach(function (b) { b.onclick = function () { sb.rpc("fl_rate", { p_order: pub.id, p_stars: +b.dataset.s, p_text: $("rateTxt").value.trim() || null }).then(function (r) { if (r.error) toast(rpcErr(r.error)); else { toast("תודה על הדירוג"); $("rate").querySelectorAll("[data-s]").forEach(function (x) { x.setAttribute("aria-pressed", +x.dataset.s <= +b.dataset.s); }); } }); }; });
+    if ($("claim")) $("claim").onclick = function () { sb.rpc("fl_claim_order", { p_code: pub.code }).then(function (r) { if (r.data) location.reload(); else toast("המייל שלך לא תואם למייל שבהזמנה"); }); };
+    if ($("loginC")) $("loginC").onclick = function () { document.body.classList.remove("viewer"); show($("top"), true); accountView(); };
+  }
+
+  /* ---------- 3. distributor board ---------- */
+  function distForm(d) {
+    d = d || {};
+    return '<label for="dName">שם (מוצג ללקוחות)</label><input id="dName" class="field" maxlength="40" value="' + esc(d.name || "") + '">' +
+      '<label for="dPhone">טלפון</label><input id="dPhone" class="field" inputmode="tel" maxlength="15" value="' + esc(d.phone || "") + '">' +
+      '<label for="dAreas">אזורי פעילות</label><input id="dAreas" class="field" maxlength="120" placeholder="למשל: שחמון, צאלים, מרכז העיר" value="' + esc((d.areas || []).join(", ")) + '">' +
+      '<label>הדפסה</label><div class="seg" id="dMode"><button type="button" data-v="self" aria-pressed="' + ((d.print_mode || "self") === "self") + '">מדפיס בעצמי</button><button type="button" data-v="partner" aria-pressed="' + (d.print_mode === "partner") + '">בית דפוס שותף</button></div>' +
+      '<label for="dPartner">בית הדפוס (אם יש)</label><input id="dPartner" class="field" maxlength="60" value="' + esc(d.print_partner || "") + '">' +
+      '<div class="setg" style="margin-top:10px"><label for="dPd">ימים להדפסה</label><input id="dPd" class="field" type="number" min="0" max="14" value="' + (d.print_days != null ? d.print_days : 1) + '">' +
+      '<label for="dDd">ימים להפצה</label><input id="dDd" class="field" type="number" min="1" max="14" value="' + (d.dist_days != null ? d.dist_days : 1) + '">' +
+      '<label for="dMax">הזמנות במקביל</label><input id="dMax" class="field" type="number" min="1" max="20" value="' + (d.max_parallel || 2) + '"></div>';
+  }
+  function readDist() {
+    var mode = "self"; $("dMode").querySelectorAll("button").forEach(function (b) { if (b.getAttribute("aria-pressed") === "true") mode = b.dataset.v; });
+    return { name: $("dName").value.trim(), phone: $("dPhone").value.replace(/[^\d+]/g, ""), areas: $("dAreas").value.split(/[,،]/).map(function (s) { return s.trim(); }).filter(Boolean),
+      print_mode: mode, print_partner: $("dPartner").value.trim() || null, print_days: +$("dPd").value || 0, dist_days: +$("dDd").value || 1, max_parallel: Math.max(1, +$("dMax").value || 1) };
+  }
+  function wireMode() { $("dMode").querySelectorAll("button").forEach(function (b) { b.onclick = function () { $("dMode").querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); }); }; }); }
+  function boardView() {
+    if (!me) return needLogin();
+    ui = { view: "board" }; $("sheet").classList.remove("mini"); $("sheet").classList.add("tall");
+    setView('<p class="sub">טוען…</p>');
+    mkLoad().then(function () {
+      if (!mk.dist) {
+        setView("<h2>הצטרפות כמחלק</h2><p class=\"sub\">מחלק מקבל הזמנות באזור שלו ואחראי להן מקצה לקצה: הדפסה, איסוף וחלוקה.</p>" + distForm({}) +
+          (mk.admin ? '<div class="infobox">כמנהל, הפרופיל שלך מאושר מיד.</div>' : '<div class="infobox">אחרי ההרשמה המנהל מאשר את הפרופיל.</div>') +
+          '<p class="sub" id="dMsg"></p><button class="btn" id="dSave" type="button">שמירה</button><button class="btn out" id="dBack" type="button">חזרה</button>');
+        wireMode(); $("dBack").onclick = accountView;
+        $("dSave").onclick = function () {
+          var v = readDist(); if (!v.name) { $("dMsg").textContent = "חסר שם"; return; }
+          v.user_id = me.id; v.status = mk.admin ? "active" : "pending";
+          sb.from("fl_distributors").insert(v).then(function (r) { if (r.error) { $("dMsg").textContent = rpcErr(r.error); return; } toast("הפרופיל נשמר"); boardView(); });
+        };
+        return;
+      }
+      var d = mk.dist;
+      Promise.all([
+        sb.from("fl_orders").select("id,code,status,on_hold,qty,requested_date,distributor_payout,campaign,distributor_id,job_code,business_name").order("requested_date", { ascending: true }),
+        sb.from("fl_ratings").select("stars").eq("distributor_id", d.id),
+        sb.from("fl_order_events").select("order_id,status,at").eq("status", "distributed")
+      ]).then(function (rs) {
+        var orders = rs[0].data || [], mine = orders.filter(function (o) { return o.distributor_id === d.id; }), open = orders.filter(function (o) { return o.status === "awaiting_assign" && !o.distributor_id; });
+        var active = mine.filter(function (o) { return ["completed", "cancelled"].indexOf(o.status) < 0; }), doneO = mine.filter(function (o) { return o.status === "completed"; });
+        var stars = (rs[1].data || []).map(function (r) { return r.stars; }), avg = stars.length ? (stars.reduce(function (a, b) { return a + b; }, 0) / stars.length).toFixed(1) : null;
+        var distAt = {}; (rs[2].data || []).forEach(function (e) { distAt[e.order_id] = e.at; });
+        var timed = doneO.filter(function (o) { return distAt[o.id] && o.requested_date; }), onTime = timed.filter(function (o) { return distAt[o.id].slice(0, 10) <= o.requested_date; }).length;
+        var h = '<div class="cbar"><div class="grow"><b class="ct">לוח מחלק · ' + esc(d.name) + '</b><div class="sub">' + (d.status === "pending" ? "⏳ ממתין לאישור המנהל" : d.status === "paused" ? "מושהה" : (d.available ? "🟢 זמין להזמנות" : "⚪ לא זמין")) + "</div></div>" +
+          '<button class="link" id="dEdit" type="button">פרופיל</button></div>' +
+          '<div class="stats"><div class="stat"><b>' + doneO.length + '</b><span>הושלמו</span></div><div class="stat"><b>' + (avg || "חדש") + '</b><span>דירוג' + (stars.length ? " (" + stars.length + ")" : "") + '</span></div><div class="stat"><b>' + (timed.length ? Math.round(onTime / timed.length * 100) + "%" : "–") + "</b><span>בזמן</span></div></div>" +
+          (d.status === "active" ? '<button class="btn small out" id="dAvail" type="button" style="width:100%">' + (d.available ? "⚪ להפסיק לקבל הזמנות" : "🟢 זמין להזמנות") + "</button>" : "");
+        h += "<h3>המשימות שלי (" + active.length + "/" + d.max_parallel + ")</h3>" + (active.length ? active.map(function (o) { return orderCard(o, "work"); }).join("") : '<p class="sub">אין משימות פעילות</p>');
+        if (d.status === "active" && d.available) h += "<h3>הזמנות חדשות</h3>" + (open.length ? open.map(function (o) { return orderCard(o, "offer"); }).join("") : '<p class="sub">אין כרגע הזמנות פנויות</p>');
+        h += '<button class="btn out" id="dBack" type="button">חזרה</button>';
+        setView(h);
+        $("dBack").onclick = accountView;
+        $("dEdit").onclick = function () { distEdit(d); };
+        if ($("dAvail")) $("dAvail").onclick = function () { sb.from("fl_distributors").update({ available: !d.available }).eq("id", d.id).then(function () { boardView(); }); };
+        $("view").querySelectorAll("[data-acc]").forEach(function (b) { b.onclick = function () { b.disabled = true; sb.rpc("fl_order_action", { p_order: b.dataset.acc, p_action: "accept", p_note: null, p_extra: {} }).then(function (r) { if (r.error) { toast(rpcErr(r.error)); b.disabled = false; return; } toast("ההזמנה שלך – בהצלחה!"); workView(b.dataset.acc); }); }; });
+        $("view").querySelectorAll("[data-dec]").forEach(function (b) { b.onclick = function () { sb.rpc("fl_order_action", { p_order: b.dataset.dec, p_action: "decline", p_note: null, p_extra: {} }).then(function () { b.closest(".card").remove(); }); }; });
+        $("view").querySelectorAll("[data-work]").forEach(function (b) { b.onclick = function () { workView(b.dataset.work); }; });
+      });
+    });
+  }
+  function orderCard(o, kind) {
+    var pts = (o.campaign && o.campaign.p) || [];
+    return '<div class="card"><div class="head"><div class="grow"><b>' + esc(o.business_name || (o.campaign && o.campaign.n) || "הזמנה") + '</b><div class="meta">' + (o.qty || 0).toLocaleString("he-IL") + " פליירים · " + pts.length + " נקודות · עד " + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "–") + "</div>" +
+      '<div class="meta">' + (o.on_hold ? "⏸ מוקפאת · " : "") + esc(STEP_NAME[o.status]) + "</div></div>" + '<div class="price">' + money(o.distributor_payout) + '<div class="meta" style="text-align:left">לך</div></div></div>' +
+      '<div class="acts">' + (kind === "offer" ? '<button class="btn small" data-acc="' + o.id + '" type="button">✓ אני לוקח</button><button class="link" data-dec="' + o.id + '" type="button">לא מתאים</button>' : '<button class="btn small" data-work="' + o.id + '" type="button">פתיחה</button>') + "</div></div>";
+  }
+  function distEdit(d) {
+    setView("<h2>הפרופיל שלי</h2>" + distForm(d) + '<p class="sub" id="dMsg"></p><button class="btn" id="dSave" type="button">שמירה</button><button class="btn out" id="dBack" type="button">חזרה</button>');
+    wireMode(); $("dBack").onclick = boardView;
+    $("dSave").onclick = function () { var v = readDist(); sb.from("fl_distributors").update(v).eq("id", d.id).then(function (r) { if (r.error) $("dMsg").textContent = rpcErr(r.error); else { toast("נשמר"); boardView(); } }); };
+  }
+  function workView(id) {
+    ui = { view: "work", id: id };
+    sb.from("fl_orders").select("*").eq("id", id).maybeSingle().then(function (r) {
+      var o = r.data; if (!o) { toast("ההזמנה לא נמצאה"); return boardView(); }
+      sb.from("fl_proofs").select("path,taken_at").eq("order_id", id).order("taken_at").then(function (pr) {
+        var proofs = pr.data || [], url = function (p) { return sb.storage.from("fl-proofs").getPublicUrl(p).data.publicUrl; };
+        var pts = decodePoints(o.campaign), all = [];
+        pointLayer.clearLayers();
+        pts.forEach(function (x) { x.bs.forEach(function (b) { L.polygon(b.poly, Object.assign({}, bldStyleSel, { weight: 1 })).addTo(pointLayer); all = all.concat(b.poly); }); if (!x.bs.length && x.poly) { L.polygon(x.poly, zoneStyle).addTo(pointLayer); all = all.concat(x.poly); } });
+        if (all.length) setTimeout(function () { fitVisible(L.latLngBounds(all)); }, 60);
+        var h = '<div class="cbar"><div class="grow"><b class="ct">' + esc(o.business_name || o.campaign.n || "הזמנה") + '</b><div class="sub">' + o.qty + " פליירים · עד " + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "–") + " · " + money(o.distributor_payout) + " לך</div></div></div>" + stepper(o.status, o.on_hold);
+        h += "<h3>מפרט הדפסה</h3>" + (o.campaign.pts || []).map(function (p, i) { var f = o.campaign.f[(o.campaign.p[i] || {}).f]; return '<div class="meta">' + (i + 1) + ". " + esc(p.n || "נקודה") + " – " + p.q + " יח׳ · " + esc(p.spec.size) + (p.spec.sides === "two" ? " דו צדדי" : " צד אחד") + " · " + esc(p.spec.paper) + (f && f[0] ? " · " + esc(f[0]) : "") + "</div>"; }).join("");
+        if (!o.on_hold && NEXT_ACTION[o.status]) h += '<button class="btn" id="wNext" type="button">' + NEXT_ACTION[o.status] + " ←</button>";
+        if (["collected", "distributing", "distributed"].indexOf(o.status) >= 0) h += '<button class="btn out" id="wGo" type="button">📍 מסך חלוקה (מיקום ובניינים)</button>';
+        if (["distributing", "distributed", "awaiting_approval"].indexOf(o.status) >= 0) h += '<input type="file" id="wPh" accept="image/*" capture="environment" class="hidden"><button class="btn out" id="wPhoto" type="button">📷 תמונת הוכחה (' + proofs.length + ")</button>";
+        if (proofs.length) h += '<div class="lib">' + proofs.map(function (p) { return '<div class="thumb" style="width:64px;height:64px;background-image:url(' + esc(url(p.path)) + ')"></div>'; }).join("") + "</div>";
+        if (o.status === "distributed") h += '<button class="btn green" id="wSubmit" type="button">✓ שליחה לאישור הלקוח</button>' + (proofs.length ? "" : '<p class="sub">צריך לפחות תמונה אחת לפני השליחה</p>');
+        if (o.status === "awaiting_approval") h += '<div class="infobox">נשלח לאישור. הלקוח יכול לבדוק עד ' + (o.review_due_at ? new Date(o.review_due_at).toLocaleString("he-IL", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "") + ", ואז המנהל מאשר ומשחרר את התשלום.</div>";
+        if (["completed", "cancelled"].indexOf(o.status) < 0) h += '<button class="link bad" id="wIssue" type="button">⚠ דיווח על בעיה (עיכוב, חוסר בכמות, בניין נעול)</button>';
+        h += '<button class="btn out" id="wBack" type="button">חזרה ללוח</button>';
+        setView(h);
+        var act = function (a, note, extra) { return sb.rpc("fl_order_action", { p_order: id, p_action: a, p_note: note || null, p_extra: extra || {} }).then(function (r) { if (r.error) throw r.error; return r.data; }); };
+        $("wBack").onclick = function () { renderPoints(); boardView(); };
+        if ($("wNext")) $("wNext").onclick = function () { this.disabled = true; act("advance").then(function () { workView(id); }).catch(function (e) { toast(rpcErr(e)); workView(id); }); };
+        if ($("wSubmit")) $("wSubmit").onclick = function () { act("submit").then(function () { toast("נשלח לאישור"); workView(id); }).catch(function (e) { toast(rpcErr(e)); }); };
+        if ($("wIssue")) $("wIssue").onclick = function () { var n = prompt("מה קרה?"); if (n) act("issue", n).then(function () { toast("הדיווח נשלח למנהל"); workView(id); }).catch(function (e) { toast(rpcErr(e)); }); };
+        if ($("wGo")) $("wGo").onclick = function () {
+          var go = function (code) { window.open(location.origin + location.pathname + "#j=" + code, "_blank"); };
+          if (o.job_code) return go(o.job_code);
+          var code = shortCode();
+          sb.from("fl_shares").insert({ code: code, owner: me.id, campaign_id: "order:" + o.id, kind: "job", data: o.campaign }).then(function (x) {
+            if (x.error) return toast(rpcErr(x.error));
+            act("set_job", null, { job_code: code }).then(function () { o.job_code = code; go(code); });
+          });
+        };
+        if ($("wPhoto")) { $("wPhoto").onclick = function () { $("wPh").click(); }; $("wPh").onchange = function () { var f = this.files[0]; if (f) uploadProof(o, f).then(function () { toast("התמונה נשמרה"); workView(id); }).catch(function (e) { toast(rpcErr(e)); }); }; }
+      });
+    });
+  }
+  function shrink(file) {
+    return new Promise(function (res) {
+      var img = new Image(), u = URL.createObjectURL(file);
+      img.onload = function () { var m = 1600, r = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(function (b) { res(b || file); }, "image/jpeg", 0.82); };
+      img.onerror = function () { URL.revokeObjectURL(u); res(file); }; img.src = u;
+    });
+  }
+  function uploadProof(o, file) {
+    var pos = new Promise(function (res) { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(function (p) { res(p.coords); }, function () { res(null); }, { timeout: 6000, maximumAge: 60000 }); });
+    return Promise.all([shrink(file), pos]).then(function (r) {
+      var path = o.id + "/" + shortCode() + shortCode() + ".jpg";
+      return sb.storage.from("fl-proofs").upload(path, r[0], { contentType: "image/jpeg" }).then(function (u) {
+        if (u.error) throw u.error;
+        return sb.from("fl_proofs").insert({ order_id: o.id, path: path, lat: r[1] ? r[1].latitude : null, lng: r[1] ? r[1].longitude : null, by_user: me.id });
+      }).then(function (x) { if (x.error) throw x.error; });
+    });
+  }
+
+  /* ---------- 4. admin ---------- */
+  function mAdminView(tab, filter) {
+    if (!me || !mk.admin) return needLogin();
+    ui = { view: "madmin" }; $("sheet").classList.remove("mini"); $("sheet").classList.add("tall");
+    tab = tab || "orders";
+    var tabs = '<div class="seg" id="maTabs" style="margin-bottom:8px">' + [["orders", "הזמנות"], ["dists", "מחלקים"], ["set", "הגדרות"]].map(function (t) { return '<button type="button" data-t="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + "</button>"; }).join("") + "</div>";
+    var wire = function () { $("maTabs").querySelectorAll("[data-t]").forEach(function (b) { b.onclick = function () { mAdminView(b.dataset.t); }; }); if ($("maBack")) $("maBack").onclick = accountView; };
+    setView("<h2>ניהול המרקטפלייס</h2>" + tabs + '<p class="sub">טוען…</p>'); wire();
+    if (tab === "orders") {
+      Promise.all([sb.from("fl_orders").select("*").order("created_at", { ascending: false }), sb.from("fl_distributors").select("id,name")]).then(function (rs) {
+        var os = rs[0].data || [], dn = {}; (rs[1].data || []).forEach(function (d) { dn[d.id] = d.name; });
+        var f = filter || "open", shown = os.filter(function (o) { return f === "all" ? true : f === "open" ? ["completed", "cancelled"].indexOf(o.status) < 0 : f === "hold" ? o.on_hold : f === "approve" ? o.status === "awaiting_approval" : f === "pay" ? o.payment_status === "awaiting" && o.status !== "cancelled" : o.status === "completed"; });
+        var sum = function (arr, k) { return arr.reduce(function (s, o) { return s + (+o[k] || 0); }, 0); }, comp = os.filter(function (o) { return o.status === "completed"; });
+        var h = '<div class="stats"><div class="stat"><b>' + os.filter(function (o) { return ["completed", "cancelled"].indexOf(o.status) < 0; }).length + '</b><span>פתוחות</span></div><div class="stat"><b>' + money(sum(comp, "price_before_vat")) + '</b><span>הכנסות (הושלמו)</span></div><div class="stat"><b>' + money(sum(comp, "platform_fee")) + "</b><span>רווח פלטפורמה</span></div></div>" +
+          '<div class="seg" id="maF">' + [["open", "פתוחות"], ["pay", "ממתינות לתשלום"], ["approve", "לאישור"], ["hold", "בעיות"], ["done", "הושלמו"], ["all", "הכל"]].map(function (x) { return '<button type="button" data-f="' + x[0] + '" aria-pressed="' + (f === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+          (shown.length ? "<table><tr><th>הזמנה</th><th>שלב</th><th>מחלק</th><th>מחיר</th><th></th></tr>" + shown.map(function (o) {
+            return "<tr><td><b>" + esc(o.business_name || o.customer_name || "—") + '</b><div class="meta">' + o.qty + " יח׳ · עד " + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "–") + "</div></td><td>" + (o.on_hold ? "⏸ " : "") + esc(STEP_NAME[o.status]) + (o.payment_status === "awaiting" ? '<div class="meta">לא שולם</div>' : "") + "</td><td>" + esc(dn[o.distributor_id] || "—") + "</td><td>" + money(o.price_total) + '</td><td><button class="link" data-o="' + o.id + '" type="button">פתיחה</button></td></tr>';
+          }).join("") + "</table>" : '<p class="sub">אין הזמנות כאן</p>') + '<button class="btn out" id="maBack" type="button">חזרה</button>';
+        setView("<h2>ניהול המרקטפלייס</h2>" + tabs + h); wire();
+        $("maF").querySelectorAll("[data-f]").forEach(function (b) { b.onclick = function () { mAdminView("orders", b.dataset.f); }; });
+        $("view").querySelectorAll("[data-o]").forEach(function (b) { b.onclick = function () { mAdminOrder(b.dataset.o); }; });
+      });
+    } else if (tab === "dists") {
+      sb.from("fl_distributors").select("*").order("created_at").then(function (r) {
+        var ds = r.data || [];
+        var h = ds.length ? ds.map(function (d) {
+          return '<div class="card"><div class="head"><div class="grow"><b>' + esc(d.name) + '</b><div class="meta">' + esc(d.phone || "") + " · " + esc((d.areas || []).join(", ") || "בלי אזורים") + '</div><div class="meta">' + (d.print_mode === "self" ? "מדפיס בעצמו" : "בית דפוס: " + esc(d.print_partner || "—")) + " · עד " + d.max_parallel + " במקביל · " + (d.available ? "זמין" : "לא זמין") + "</div></div>" +
+            '<span class="tag ' + (d.status === "active" ? "done" : d.status === "pending" ? "run" : "") + '">' + { active: "פעיל", pending: "ממתין לאישור", paused: "מושהה" }[d.status] + "</span></div>" +
+            '<div class="acts">' + (d.status !== "active" ? '<button class="link" data-ds="' + d.id + '" data-v="active" type="button">✓ אישור / הפעלה</button>' : '<button class="link bad" data-ds="' + d.id + '" data-v="paused" type="button">השהיה</button>') + "</div></div>";
+        }).join("") : '<p class="sub">עוד אין מחלקים. הפרופיל שלך נוצר מ"לוח מחלק" בחשבון.</p>';
+        setView("<h2>ניהול המרקטפלייס</h2>" + tabs + h + '<button class="btn out" id="maBack" type="button">חזרה</button>'); wire();
+        $("view").querySelectorAll("[data-ds]").forEach(function (b) { b.onclick = function () { sb.from("fl_distributors").update({ status: b.dataset.v }).eq("id", b.dataset.ds).then(function () { mAdminView("dists"); }); }; });
+      });
+    } else {
+      var s = mk.settings || {};
+      setView("<h2>ניהול המרקטפלייס</h2>" + tabs + '<p class="sub">חישוב ההזמנה: מתוך המחיר לפני מע״מ, העמלה נשארת לפלטפורמה והשאר מגיע למחלק.</p><div class="setg">' +
+        '<label for="msC">עמלת פלטפורמה (%)</label><input id="msC" class="field" type="number" min="0" max="90" value="' + (s.commissionPct != null ? s.commissionPct : 25) + '">' +
+        '<label for="msH">שעות לבדיקת הלקוח</label><input id="msH" class="field" type="number" min="1" max="240" value="' + (s.reviewHours || 48) + '"></div>' +
+        '<label for="msBit">מספר לביט</label><input id="msBit" class="field" dir="ltr" maxlength="20" value="' + esc(s.payBit || "") + '">' +
+        '<label for="msBank">פרטי העברה בנקאית</label><input id="msBank" class="field" maxlength="120" placeholder="בנק, סניף, חשבון, שם" value="' + esc(s.payBank || "") + '">' +
+        '<div class="infobox">תשלום בכרטיס אשראי יתחבר כאן בהמשך. כל תשלום כבר נרשם עם שיטה ומזהה, כך שספק סליקה ייכנס בלי לשנות את ההזמנות.</div>' +
+        '<p class="sub" id="msMsg"></p><button class="btn" id="msSave" type="button">שמירה</button><button class="btn out" id="maBack" type="button">חזרה</button>'); wire();
+      $("msSave").onclick = function () {
+        var d = Object.assign({}, s, { commissionPct: +$("msC").value || 0, reviewHours: +$("msH").value || 48, payBit: $("msBit").value.trim(), payBank: $("msBank").value.trim() });
+        sb.from("fl_settings").update({ data: d, updated_at: new Date().toISOString() }).eq("id", 1).then(function (r) { if (r.error) $("msMsg").textContent = rpcErr(r.error); else { mk.settings = d; toast("נשמר"); } });
+      };
+    }
+  }
+  function mAdminOrder(id) {
+    Promise.all([sb.from("fl_orders").select("*").eq("id", id).maybeSingle(), sb.from("fl_order_events").select("*").eq("order_id", id).order("at"), sb.from("fl_distributors").select("id,name,status"),
+      sb.from("fl_proofs").select("path").eq("order_id", id), sb.from("fl_issues").select("*").eq("order_id", id).order("created_at")]).then(function (rs) {
+      var o = rs[0].data, ev = rs[1].data || [], ds = rs[2].data || [], pr = rs[3].data || [], iss = rs[4].data || [];
+      if (!o) return mAdminView();
+      var dn = {}; ds.forEach(function (d) { dn[d.id] = d.name; });
+      var url = function (p) { return sb.storage.from("fl-proofs").getPublicUrl(p).data.publicUrl; };
+      var h = '<h2>' + esc(o.business_name || o.customer_name || "הזמנה") + '</h2><p class="sub">' + esc(o.customer_name || "") + " · " + esc(o.customer_phone || "") + (o.customer_email ? " · " + esc(o.customer_email) : "") + ' · <a href="' + orderLink(o.code) + '" target="_blank">דף מעקב</a></p>' + stepper(o.status, o.on_hold) +
+        '<div class="summary">' + line("כמות", o.qty) + line("מועד", o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "–") + line("הלקוח משלם", money(o.price_total)) + line("לפני מע״מ", money(o.price_before_vat)) + line("למחלק", money(o.distributor_payout)) +
+        '<div class="line total"><span>עמלת פלטפורמה</span><span>' + money(o.platform_fee) + "</span></div>" + line("תשלום לקוח", o.payment_status === "paid" ? "התקבל (" + (o.payment_method || "") + ")" : "ממתין") + line("תשלום למחלק", { none: "—", approved: "מאושר לתשלום", paid: "שולם" }[o.payout_status]) + line("מחלק", dn[o.distributor_id] || "לא שובץ") + "</div>";
+      var A = [];
+      if (o.payment_status === "awaiting" && o.status !== "cancelled") A.push('<div class="row" style="gap:6px;margin-top:10px"><select id="aPm" class="field" style="flex:1"><option value="bit">ביט</option><option value="bank">העברה בנקאית</option><option value="cash">מזומן</option></select><button class="btn small" id="aPay" type="button">✓ התשלום התקבל</button></div>');
+      if (["received", "awaiting_assign"].indexOf(o.status) >= 0 || (!o.distributor_id && o.status !== "cancelled")) A.push('<div class="row" style="gap:6px;margin-top:10px"><select id="aDist" class="field" style="flex:1">' + ds.filter(function (d) { return d.status === "active"; }).map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + "</option>"; }).join("") + '</select><button class="btn small" id="aAssign" type="button">שיבוץ</button></div>');
+      if (o.on_hold) A.push('<button class="btn" id="aResolve" type="button">סגירת הבעיה והמשך</button>');
+      if (o.status === "awaiting_approval" && !o.on_hold) A.push('<button class="btn green" id="aDone" type="button">✓ אישור השלמה' + (o.customer_approved_at ? " (הלקוח אישר)" : "") + "</button>");
+      if (o.status === "completed" && o.payout_status !== "paid") A.push('<button class="btn" id="aPayout" type="button">שולם למחלק ' + money(o.distributor_payout) + "</button>");
+      A.push('<div class="row" style="gap:6px;margin-top:10px"><select id="aSt" class="field" style="flex:1">' + STEPS.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === o.status ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + '</select><button class="btn small out" id="aSetSt" type="button">קביעת שלב</button></div>');
+      if (["completed", "cancelled"].indexOf(o.status) < 0) A.push('<button class="link bad" id="aCancel" type="button">ביטול ההזמנה</button>');
+      h += A.join("");
+      if (iss.length) h += "<h3>בעיות</h3>" + iss.map(function (i) { return '<div class="meta">' + new Date(i.created_at).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · " + esc({ customer: "לקוח", distributor: "מחלק", admin: "מנהל" }[i.by_role] || "") + ": " + esc(i.note || "") + (i.resolved_at ? " → " + esc(i.resolution || "טופל") : " (פתוחה)") + "</div>"; }).join("");
+      if (pr.length) h += "<h3>הוכחות</h3><div class=\"lib\">" + pr.map(function (p) { return '<a href="' + esc(url(p.path)) + '" target="_blank" rel="noopener"><div class="thumb" style="width:64px;height:64px;background-image:url(' + esc(url(p.path)) + ')"></div></a>'; }).join("") + "</div>";
+      h += "<h3>היסטוריה</h3>" + ev.map(function (e) { return '<div class="meta">' + new Date(e.at).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · " + esc(STEP_NAME[e.status] || e.status) + (e.kind !== "status" ? " (" + esc(e.kind) + ")" : "") + (e.note ? " – " + esc(e.note) : "") + "</div>"; }).join("");
+      h += '<button class="btn out" id="aBack" type="button">חזרה לרשימה</button>';
+      setView(h);
+      var act = function (a, note, extra) { return sb.rpc("fl_order_action", { p_order: id, p_action: a, p_note: note || null, p_extra: extra || {} }).then(function (r) { if (r.error) throw r.error; toast("נשמר"); mAdminOrder(id); }).catch(function (e) { toast(rpcErr(e)); }); };
+      $("aBack").onclick = function () { mAdminView("orders"); };
+      if ($("aPay")) $("aPay").onclick = function () { act("confirm_payment", null, { method: $("aPm").value }); };
+      if ($("aAssign")) $("aAssign").onclick = function () { if ($("aDist").value) act("assign", null, { distributor_id: $("aDist").value }); else toast("אין מחלק פעיל"); };
+      if ($("aResolve")) $("aResolve").onclick = function () { var n = prompt("איך נפתרה הבעיה?"); if (n) act("resolve_issue", n); };
+      if ($("aDone")) $("aDone").onclick = function () { act("approve_completion"); };
+      if ($("aPayout")) $("aPayout").onclick = function () { act("payout_paid", null, { method: "bank" }); };
+      if ($("aSetSt")) $("aSetSt").onclick = function () { act("set_status", "שינוי ידני", { status: $("aSt").value }); };
+      if ($("aCancel")) $("aCancel").onclick = function () { if (confirm("לבטל את ההזמנה?")) act("cancel"); };
+    });
+  }
+  function myOrdersView() {
+    ui = { view: "myorders" }; $("sheet").classList.remove("mini"); $("sheet").classList.add("tall");
+    sb.from("fl_orders").select("code,status,on_hold,qty,price_total,created_at,business_name").eq("customer_id", me.id).order("created_at", { ascending: false }).then(function (r) {
+      var os = r.data || [];
+      setView("<h2>ההזמנות שלי</h2>" + (os.length ? os.map(function (o) { return '<div class="card"><div class="head"><div class="grow"><b>' + esc(o.business_name || "הזמנה") + '</b><div class="meta">' + new Date(o.created_at).toLocaleDateString("he-IL") + " · " + o.qty + " יח׳ · " + (o.on_hold ? "⏸ " : "") + esc(STEP_NAME[o.status]) + '</div></div><a class="btn small" href="#o=' + o.code + '" onclick="setTimeout(function(){location.reload()},50)">מעקב</a></div></div>'; }).join("") : '<p class="sub">עוד אין הזמנות</p>') + '<button class="btn out" id="moBack" type="button">חזרה</button>');
+      $("moBack").onclick = accountView;
+    });
+  }
   /* ---------- read-only summary (someone opened the link) ---------- */
   function openSummary(o) {
     document.body.classList.add("viewer");
@@ -2346,7 +2692,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   // newer version published? reload once, so a phone never keeps running an old copy
   (function () {
-    var BUILD = "1796535322";
+    var BUILD = "1796536738";
     try {
       fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
         var m = t.match(/var BUILD = "(\d+)"/);
@@ -2356,7 +2702,13 @@ svg.leaflet-image-layer.leaflet-interactive path {
   })();
   // start
   var shared = /^#s=(.+)/.exec(location.hash), shortK = /^#k=([a-z0-9]+)/.exec(location.hash), jobK = /^#j=([a-z0-9]+)/.exec(location.hash);
-  if (jobK) {
+  var ordK = /^#o=([a-z0-9]+)/.exec(location.hash);
+  if (ordK) {
+    setView('<p class="sub">טוען הזמנה…</p>');
+    var getO = function () { return sb ? sb.rpc("fl_order_public", { p_code: ordK[1] }).then(function (r) { if (r.error || !r.data) throw 0; return r.data; }) : Promise.reject(); };
+    // wait for a stored sign-in, so the customer's own buttons appear
+    (sb ? sb.auth.getSession() : Promise.resolve()).then(function () { return Promise.all([getO(), dataReady]); }).then(function (r) { openOrder(r[0]); }).catch(function () { setView('<h2>ההזמנה לא נמצאה</h2><p class="sub">כדאי לבדוק את הקישור.</p>'); });
+  } else if (jobK) {
     setView('<p class="sub">טוען משימה…</p>');
     var getJob = sb ? sb.rpc("fl_get_job", { p_code: jobK[1] }).then(function (r) { if (r.error || !r.data) throw 0; return r.data; }) : Promise.reject();
     Promise.all([getJob, dataReady]).then(function (r) { openJob(jobK[1], r[0].data, r[0].report); }).catch(function () { setView('<h2>המשימה לא נמצאה</h2><p class="sub">כדאי לבקש את הקישור שוב.</p>'); });
