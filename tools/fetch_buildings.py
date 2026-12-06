@@ -43,6 +43,7 @@ def main():
         out.append([("r" if el["type"] == "relation" else "w") + str(el["id"]), t.get("building", "yes"),
                     num("building:flats") or num("building:units"), num("building:levels"), sidx.get(st, -1), flat])
     if len(out) < 500: print("too few buildings, keeping old file", len(out)); sys.exit(1)
+    import os; os.makedirs("data", exist_ok=True)
     json.dump({"v": 1, "bbox": BBOX, "at": int(time.time()), "streets": streets, "b": out}, open("data/eilat-buildings.json", "w"), ensure_ascii=False, separators=(",", ":"))
     print("buildings:", len(out))
 
