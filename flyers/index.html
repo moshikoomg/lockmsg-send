@@ -798,7 +798,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   </div>
   <div class="tools hidden" id="drawTools">
     <button class="pill" id="tBld" type="button" aria-pressed="true">🏢 בניינים</button>
-    <button class="pill" id="tPaint" type="button" aria-pressed="false">👆 ברצף</button>
+    <button class="pill" id="tPaint" type="button" aria-pressed="false">✍️ קשקוש</button>
     <button class="pill" id="tPoly" type="button" aria-pressed="false">✏️ ידני</button>
   </div>
   <div class="hint hidden" id="hint"></div>
@@ -1036,7 +1036,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function setMode(m, first) {
     var d = draw; if (!d) return;
-    d.mode = m; setPaint(false);
+    d.mode = m; setPaint(m === "bld");
     $("tBld").setAttribute("aria-pressed", m === "bld"); $("tPoly").setAttribute("aria-pressed", m === "poly");
     show($("tPaint"), m === "bld");
     // hide the other mode's handles, keep its work in memory
@@ -1054,7 +1054,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       var T = selTotals(draw.sel);
       hint(map.getZoom() < 16 ? "מגדילים את המפה כדי לראות בניינים" :
         T.n ? T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות דואר" + (T.est ? " (אומדן)" : "") + (draw.loading ? " · טוען בניינים…" : draw.failed ? " · שרת המפה עמוס, מנסה שוב" : "")
-            : draw.paint ? "גוררים אצבע על הבניינים · כפתור ״ברצף״ שוב כדי להזיז מפה" : draw.loading ? "טוען בניינים…" : draw.failed ? "שרת המפה עמוס – מנסה שוב לבד…" : "נוגעים בבניין כדי לסמן · שטח ריק = בניין שלא במפה");
+            : draw.paint ? "מקשקשים על הבניינים · שתי אצבעות מזיזות את המפה" : draw.loading ? "טוען בניינים…" : draw.failed ? "שרת המפה עמוס – מנסה שוב לבד…" : "נוגעים בבניין כדי לסמן · שטח ריק = בניין שלא במפה");
       if (draw.active && T.n && !draw.loading) hint(T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות · גוררים פינות להתאמה לבניין");
       show($("ptTools"), true);
       $("ptClose").disabled = !T.n; $("ptClose").style.opacity = T.n ? 1 : .45;
@@ -1175,7 +1175,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
      Tap a building = selected, tap again = unselected. Any number, near or far, in one distribution point.
      Buildings come from OpenStreetMap. A building that's missing from the map: tap the empty spot
      and a manual building is added there (tap it again to remove). */
-  var bldLayer = L.layerGroup().addTo(map);
+  var bldLayer = L.layerGroup().addTo(map), bldCanvas = L.canvas({ padding: 0.5, tolerance: 3 });
   var bldAll = {};        // id -> {id, poly, flats, est, kind, street}
   var bldShapes = {};     // id -> leaflet polygon
   var bldCells = {};      // loaded 0.004° cells: "lat|lng" -> 1 (done) | 2 (loading)
@@ -1206,14 +1206,17 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function styleFor(b) { return isSel(b.id) ? bldStyleSel : (b.flats === 0 && !b.manual ? bldStyleNon : bldStyle); }
   function drawBld(b) {
     var s = bldShapes[b.id];
-    if (!s) { s = L.polygon(b.poly, styleFor(b)).addTo(bldLayer); s.on("click", function (e) { L.DomEvent.stop(e); toggleBld(b); }); bldShapes[b.id] = s; }
+    if (!s) { s = L.polygon(b.poly, Object.assign({ renderer: bldCanvas }, styleFor(b))).addTo(bldLayer); s.on("click", function (e) { L.DomEvent.stop(e); toggleBld(b); }); bldShapes[b.id] = s; }
     else s.setStyle(styleFor(b));
     labelBld(b.id);
   }
   // selected outline shows its mailbox count in the middle (so a block of joined buildings is visible as such)
   function labelBld(id) {
     var s = bldShapes[id], b = selOf(id); if (!s) return;
-    if (!b) { if (s.getTooltip()) s.unbindTooltip(); return; }
+    // the number only on outlines big enough on screen, so small buildings stay visible as orange
+    var big = false;
+    if (b) { var bx = bbOf(b), p1 = map.latLngToContainerPoint([bx[0], bx[2]]), p2 = map.latLngToContainerPoint([bx[1], bx[3]]); big = Math.abs(p2.x - p1.x) > 44 && Math.abs(p2.y - p1.y) > 22; }
+    if (!b || !big) { if (s.getTooltip()) s.unbindTooltip(); return; }
     var t = (isEst(b) ? "~" : "") + flatsOf(b);
     if (s.getTooltip()) s.setTooltipContent(t); else s.bindTooltip(t, { permanent: true, direction: "center", className: "cnt", interactive: false });
   }
@@ -1261,9 +1264,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function cellLoaded(ll) { return bldCells[cellKey(ll)] === 1; }
   function loadBuildings() {
     if (!draw || draw.mode !== "bld") return;
-    if (map.getZoom() < 16) { drawHint(); return; }
+    if (map.getZoom() < 15) { drawHint(); return; }
     if (bldBusy) { bldAgain = true; return; }
-    var bb = map.getBounds().pad(0.35), cells = [];
+    // load ahead in a radius around the screen, so moving a little never waits
+    var bb = map.getBounds().pad(map.getZoom() >= 16 ? 0.6 : 0.15), cells = [];
     for (var la = Math.floor(bb.getSouth() / CELL); la <= Math.floor(bb.getNorth() / CELL); la++)
       for (var lo = Math.floor(bb.getWest() / CELL); lo <= Math.floor(bb.getEast() / CELL); lo++)
         if (!bldCells[la + "|" + lo]) cells.push([la, lo]);
@@ -1300,38 +1304,94 @@ svg.leaflet-image-layer.leaflet-interactive path {
       .then(function () { bldBusy = false; if (draw) { draw.loading = 0; drawHint(); } if (bldAgain) { bldAgain = false; loadBuildings(); } });
   }
   map.on("moveend", loadBuildings);
-  /* "ברצף": drag a finger across buildings to select (or unselect) all of them in one stroke.
-     The first building touched decides: it was unselected → the stroke selects; selected → the stroke unselects. */
+  map.on("zoomend", function () { if (draw && draw.mode === "bld") draw.sel.forEach(function (b) { labelBld(b.id); }); });
+  /* ✍️ קשקוש (default in building mode): one finger scribbles over the area — the scribble itself is not kept,
+     only the buildings it passes over (thick brush) or encircles get selected. Two fingers move/zoom the map.
+     A stroke that starts on a selected building unselects instead. A tap still toggles one building,
+     and a tap on an empty, already-loaded spot adds a manual building. */
   function setPaint(on) {
     if (draw) draw.paint = !!on;
     $("tPaint").setAttribute("aria-pressed", !!on);
     if (on) map.dragging.disable(); else map.dragging.enable();
     if (draw) drawHint();
   }
-  function bldAt(ll) {
-    var pt = [ll.lat, ll.lng], pool = Object.keys(bldAll).map(function (k) { return bldAll[k]; }).concat(draw.sel.filter(function (b) { return b.manual; }));
-    for (var i = 0; i < pool.length; i++) {
-      var b = pool[i], la0 = Infinity, la1 = -Infinity, lo0 = Infinity, lo1 = -Infinity;
-      b.poly.forEach(function (q) { if (q[0] < la0) la0 = q[0]; if (q[0] > la1) la1 = q[0]; if (q[1] < lo0) lo0 = q[1]; if (q[1] > lo1) lo1 = q[1]; });
-      if (pt[0] < la0 || pt[0] > la1 || pt[1] < lo0 || pt[1] > lo1) continue;
-      if (inside(pt, b.poly)) return b;
-    }
-    return null;
+  function bbOf(b) {
+    if (b.bb && b.bbN === b.poly.length && b.bbA === b.poly[0][0]) return b.bb;
+    var a = [Infinity, -Infinity, Infinity, -Infinity];
+    b.poly.forEach(function (q) { if (q[0] < a[0]) a[0] = q[0]; if (q[0] > a[1]) a[1] = q[0]; if (q[1] < a[2]) a[2] = q[1]; if (q[1] > a[3]) a[3] = q[1]; });
+    b.bb = a; b.bbN = b.poly.length; b.bbA = b.poly[0][0]; return a;
   }
-  var stroke = null;
-  function paintAt(e) {
-    var r = map.getContainer().getBoundingClientRect(), b = bldAt(map.containerPointToLatLng([e.clientX - r.left, e.clientY - r.top]));
-    if (!b) return;
+  function pool() { return Object.keys(bldAll).map(function (k) { return bldAll[k]; }).concat(draw.sel.filter(function (b) { return b.manual; })); }
+  // buildings within r meters of a point (r=0: the one under it)
+  function bldsNear(pt, r) {
+    var kx = 111320 * Math.cos(rad(pt[0])), ky = 110540, dla = r / ky, dlo = r / kx, out = [];
+    pool().forEach(function (b) {
+      var a = bbOf(b);
+      if (pt[0] < a[0] - dla || pt[0] > a[1] + dla || pt[1] < a[2] - dlo || pt[1] > a[3] + dlo) return;
+      if (inside(pt, b.poly)) { out.push(b); return; }
+      if (!r) return;
+      for (var i = 0; i < b.poly.length; i++) {
+        var p = b.poly[i], q = b.poly[(i + 1) % b.poly.length];
+        var ax = (p[1] - pt[1]) * kx, ay = (p[0] - pt[0]) * ky, bx = (q[1] - pt[1]) * kx, by = (q[0] - pt[0]) * ky;
+        var dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+        var cx = ax + t * dx, cy = ay + t * dy;
+        if (cx * cx + cy * cy <= r * r) { out.push(b); return; }
+      }
+    });
+    return out;
+  }
+  function bldAt(ll) { var r = bldsNear([ll.lat, ll.lng], 0); return r[0] || null; }
+  function mpp() { var c = map.getCenter(); return 40075016 * Math.cos(rad(c.lat)) / Math.pow(2, map.getZoom() + 8); }
+  var stroke = null, BRUSH_PX = 11;
+  function evLL(e) { var r = mc.getBoundingClientRect(), ll = map.containerPointToLatLng([e.clientX - r.left, e.clientY - r.top]); return { ll: [ll.lat, ll.lng], px: [e.clientX, e.clientY] }; }
+  function apply(b) {
     if (stroke.action == null) stroke.action = isSel(b.id) ? "off" : "on";
-    if ((stroke.action === "on") !== isSel(b.id)) toggleBld(b, true);
+    if ((stroke.action === "on") !== isSel(b.id)) { toggleBld(b, true); stroke.changed.push(b); }
   }
-  var mc = map.getContainer();
+  function paintAt(e) {
+    var p = evLL(e), last = stroke.pts[stroke.pts.length - 1];
+    if (last && Math.abs(p.px[0] - last.px[0]) + Math.abs(p.px[1] - last.px[1]) < 3) return;
+    stroke.pts.push(p);
+    if (!stroke.moved && Math.abs(p.px[0] - stroke.pts[0].px[0]) + Math.abs(p.px[1] - stroke.pts[0].px[1]) > 10) stroke.moved = true;
+    if (stroke.line) stroke.line.addLatLng(p.ll);
+    else if (stroke.moved) stroke.line = L.polyline(stroke.pts.map(function (q) { return q.ll; }), { color: stroke.action === "off" ? "#C2412D" : "#E08A00", weight: BRUSH_PX * 2, opacity: 0.35, lineCap: "round", lineJoin: "round", interactive: false }).addTo(map);
+    var r = stroke.moved ? BRUSH_PX * mpp() : 0;
+    bldsNear(p.ll, r).forEach(apply);
+  }
+  function endStroke(cancel) {
+    var st = stroke; stroke = null; if (!st) return;
+    if (st.line) map.removeLayer(st.line);
+    if (cancel) { st.changed.forEach(function (b) { toggleBld(b, true); }); return; }
+    if (!st.moved) {
+      if (!st.changed.length) { // tap on empty spot
+        var ll = st.pts[0].ll;
+        if (map.getZoom() < 16) return;
+        if (!cellLoaded(ll)) { hint("הבניינים כאן עוד נטענים – רגע ונוגעים שוב"); loadBuildings(); return; }
+        addManual(ll);
+      }
+      return;
+    }
+    // a scribble that comes back near its start encircles an area: take every building inside it too
+    var a = st.pts[0].px, z = st.pts[st.pts.length - 1].px, xs = st.pts.map(function (q) { return q.px[0]; }), ys = st.pts.map(function (q) { return q.px[1]; });
+    var diag = Math.hypot(Math.max.apply(null, xs) - Math.min.apply(null, xs), Math.max.apply(null, ys) - Math.min.apply(null, ys));
+    if (st.pts.length > 8 && diag > 80 && Math.hypot(a[0] - z[0], a[1] - z[1]) < Math.max(70, diag * 0.35)) {
+      var ring = st.pts.map(function (q) { return q.ll; });
+      pool().forEach(function (b) { if (inside(centroid(b.poly), ring)) { stroke = st; apply(b); stroke = null; } });
+    }
+  }
+  var mc = map.getContainer(), downs = {};
   mc.addEventListener("pointerdown", function (e) {
+    downs[e.pointerId] = 1;
+    if (Object.keys(downs).length > 1) { endStroke(true); return; } // second finger: it's a move/zoom
     if (!draw || !draw.paint || draw.mode !== "bld" || !e.isPrimary) return;
-    stroke = { id: e.pointerId, action: null }; paintAt(e);
+    if (e.target.closest && e.target.closest(".leaflet-marker-icon")) return; // corner handles of a manual building
+    stroke = { id: e.pointerId, action: null, pts: [], changed: [], moved: false, line: null };
+    paintAt(e);
   });
   mc.addEventListener("pointermove", function (e) { if (stroke && e.pointerId === stroke.id) paintAt(e); });
-  ["pointerup", "pointercancel"].forEach(function (t) { window.addEventListener(t, function (e) { if (stroke && e.pointerId === stroke.id) stroke = null; }); });
+  ["pointerup", "pointercancel"].forEach(function (t) {
+    window.addEventListener(t, function (e) { delete downs[e.pointerId]; if (stroke && e.pointerId === stroke.id) endStroke(t === "pointercancel"); });
+  });
   $("tPaint").onclick = function () { setPaint(!(draw && draw.paint)); };
   function enterBld() {
     bldLayer.clearLayers(); bldShapes = {};
@@ -1734,7 +1794,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   if (!camp()) { if (db.campaigns[0]) db.current = db.campaigns[0].id; }
   renderCampaign();
   renderPoints(true);
-  window.__flyerops = { db: function () { return db; }, totals: campaignTotals, map: map }; // for testing
+  window.__flyerops = { db: function () { return db; }, totals: campaignTotals, map: map, shapes: function () { return Object.keys(bldShapes).length; }, sel: function () { return draw ? draw.sel.length : -1; } }; // for testing
 })();
 </script>
 </body>
