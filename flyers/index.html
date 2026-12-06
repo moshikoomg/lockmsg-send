@@ -799,7 +799,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   <div class="tools hidden" id="drawTools">
     <button class="pill" id="tBld" type="button" aria-pressed="true">🏢 בניינים</button>
     <button class="pill" id="tPaint" type="button" aria-pressed="false">✍️ קשקוש</button>
-    <button class="pill" id="tPoly" type="button" aria-pressed="false">✏️ ידני</button>
+    <button class="pill" id="tPoly" type="button" aria-pressed="false">✏️ בניין חסר</button>
   </div>
   <div class="hint hidden" id="hint"></div>
   <div class="tools hidden" id="ptTools">
@@ -1037,7 +1037,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function setMode(m, first) {
     var d = draw; if (!d) return;
     d.mode = m; setPaint(m === "bld");
-    $("tBld").setAttribute("aria-pressed", m === "bld"); $("tPoly").setAttribute("aria-pressed", m === "poly");
+    $("tBld").setAttribute("aria-pressed", true); $("tPoly").setAttribute("aria-pressed", false); d.addMissing = false;
+    show($("tPoly"), m === "bld"); // old hand-drawn areas still open in drawing mode for editing
     show($("tPaint"), m === "bld");
     // hide the other mode's handles, keep its work in memory
     d.marks.concat(d.mids).forEach(function (x) { map.removeLayer(x); }); d.marks = []; d.mids = [];
@@ -1054,7 +1055,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       var T = selTotals(draw.sel);
       hint(map.getZoom() < 16 ? "מגדילים את המפה כדי לראות בניינים" :
         T.n ? T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות דואר" + (T.est ? " (אומדן)" : "") + (draw.loading ? " · טוען בניינים…" : draw.failed ? " · שרת המפה עמוס, מנסה שוב" : "")
-            : draw.paint ? "מקשקשים על הבניינים · שתי אצבעות מזיזות את המפה" : draw.loading ? "טוען בניינים…" : draw.failed ? "שרת המפה עמוס – מנסה שוב לבד…" : "נוגעים בבניין כדי לסמן · שטח ריק = בניין שלא במפה");
+            : draw.paint ? "מקשקשים על הבניינים · שתי אצבעות מזיזות את המפה" : draw.loading ? "טוען בניינים…" : draw.failed ? "שרת המפה עמוס – מנסה שוב לבד…" : "נוגעים בבניין כדי לסמן או לבטל");
       if (draw.active && T.n && !draw.loading) hint(T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות · גוררים פינות להתאמה לבניין");
       show($("ptTools"), true);
       $("ptClose").disabled = !T.n; $("ptClose").style.opacity = T.n ? 1 : .45;
@@ -1130,13 +1131,24 @@ svg.leaflet-image-layer.leaflet-interactive path {
     d.pts.splice(best + 1, 0, p); d.last = best + 1;
     rebuild();
   }
-  map.on("click", function (e) { if (!draw) return; if (draw.mode === "bld") { if (draw.paint) return; if (map.getZoom() < 16) return;
+  map.on("click", function (e) { if (!draw) return; if (draw.mode === "bld") {
       var ll = [e.latlng.lat, e.latlng.lng];
-      // a square only where the buildings already loaded and none is there — never because loading lagged
-      if (!cellLoaded(ll)) { hint("הבניינים כאן עוד נטענים – רגע ונוגעים שוב"); loadBuildings(); return; }
-      addManual(ll); return; } addPoint([e.latlng.lat, e.latlng.lng]); });
-  $("tBld").onclick = function () { setMode("bld"); };
-  $("tPoly").onclick = function () { setMode("poly"); };
+      // a building that isn't on the map is added ONLY after pressing "✏️ בניין חסר" — never by a stray tap
+      if (draw.addMissing) {
+        if (map.getZoom() < 16) { hint("מגדילים את המפה ונוגעים במקום הבניין"); return; }
+        if (!cellLoaded(ll)) { hint("הבניינים כאן עוד נטענים – רגע ונוגעים שוב"); loadBuildings(); return; }
+        if (bldAt(e.latlng)) { hint("כאן כבר יש בניין במפה – נוגעים בו כדי לסמן"); return; }
+        armMissing(false); addManual(ll); return;
+      }
+      if (!draw.paint) hint("אין כאן בניין במפה · בניין שחסר במפה: ״✏️ בניין חסר״");
+      return; } addPoint([e.latlng.lat, e.latlng.lng]); });
+  function armMissing(on) {
+    if (!draw) return; draw.addMissing = !!on;
+    $("tPoly").setAttribute("aria-pressed", !!on);
+    if (on) hint("נוגעים במקום של הבניין שחסר במפה"); else drawHint();
+  }
+  $("tBld").onclick = function () { if (draw && draw.mode === "bld") armMissing(false); else setMode("bld"); };
+  $("tPoly").onclick = function () { if (!draw) return; if (draw.mode === "bld") armMissing(!draw.addMissing); };
   $("ptUndo").onclick = function () { var d = draw; if (d && d.mode === "bld") { var b = d.sel[d.sel.length - 1]; if (b) toggleBld(b); return; } if (!d || d.pts.length < 2) return; d.pts.splice(d.last != null && d.last < d.pts.length ? d.last : d.pts.length - 1, 1); d.last = null; rebuild(); };
   $("ptClose").onclick = function () {
     var d = draw; if (d && d.mode === "bld") { if (d.sel.length) finishBuildings(); return; }
@@ -1221,7 +1233,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (s.getTooltip()) s.setTooltipContent(t); else s.bindTooltip(t, { permanent: true, direction: "center", className: "cnt", interactive: false });
   }
   function toggleBld(b, fromPaint) {
-    if (!draw || draw.mode !== "bld" || (draw.paint && !fromPaint)) return;
+    if (!draw || draw.mode !== "bld") return;
+    if (draw.addMissing && !fromPaint) { hint("כאן כבר יש בניין במפה – נוגעים בו כדי לסמן"); return; }
+    if (draw.paint && !fromPaint) return;
     var i = draw.sel.findIndex(function (x) { return x.id === b.id; });
     if (i >= 0) {
       draw.sel.splice(i, 1);
@@ -1313,6 +1327,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (draw) draw.paint = !!on;
     $("tPaint").setAttribute("aria-pressed", !!on);
     if (on) map.dragging.disable(); else map.dragging.enable();
+    if (draw && draw.addMissing) armMissing(false);
     if (draw) drawHint();
   }
   function bbOf(b) {
@@ -1342,7 +1357,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function bldAt(ll) { var r = bldsNear([ll.lat, ll.lng], 0); return r[0] || null; }
   function mpp() { var c = map.getCenter(); return 40075016 * Math.cos(rad(c.lat)) / Math.pow(2, map.getZoom() + 8); }
-  var stroke = null, BRUSH_PX = 11;
+  var stroke = null, BRUSH_PX = 8;
   function evLL(e) { var r = mc.getBoundingClientRect(), ll = map.containerPointToLatLng([e.clientX - r.left, e.clientY - r.top]); return { ll: [ll.lat, ll.lng], px: [e.clientX, e.clientY] }; }
   function apply(b) {
     if (stroke.action == null) stroke.action = isSel(b.id) ? "off" : "on";
@@ -1363,12 +1378,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (st.line) map.removeLayer(st.line);
     if (cancel) { st.changed.forEach(function (b) { toggleBld(b, true); }); return; }
     if (!st.moved) {
-      if (!st.changed.length) { // tap on empty spot
-        var ll = st.pts[0].ll;
-        if (map.getZoom() < 16) return;
-        if (!cellLoaded(ll)) { hint("הבניינים כאן עוד נטענים – רגע ונוגעים שוב"); loadBuildings(); return; }
-        addManual(ll);
-      }
+      if (!st.changed.length) hint(cellLoaded(st.pts[0].ll) ? "אין כאן בניין במפה · בניין שחסר במפה: ״✏️ בניין חסר״" : "הבניינים כאן עוד נטענים – רגע ונוגעים שוב");
       return;
     }
     // a scribble that comes back near its start encircles an area: take every building inside it too
@@ -1383,7 +1393,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   mc.addEventListener("pointerdown", function (e) {
     downs[e.pointerId] = 1;
     if (Object.keys(downs).length > 1) { endStroke(true); return; } // second finger: it's a move/zoom
-    if (!draw || !draw.paint || draw.mode !== "bld" || !e.isPrimary) return;
+    if (!draw || !draw.paint || draw.mode !== "bld" || draw.addMissing || !e.isPrimary) return;
     if (e.target.closest && e.target.closest(".leaflet-marker-icon")) return; // corner handles of a manual building
     stroke = { id: e.pointerId, action: null, pts: [], changed: [], moved: false, line: null };
     paintAt(e);
