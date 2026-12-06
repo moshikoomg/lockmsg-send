@@ -1053,9 +1053,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (draw.mode === "bld") {
       var T = selTotals(draw.sel);
       hint(map.getZoom() < 16 ? "מגדילים את המפה כדי לראות בניינים" :
-        T.n ? T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות דואר" + (T.est ? " (אומדן)" : "") + (draw.loading ? " · טוען…" : "")
-            : draw.paint ? "גוררים אצבע על הבניינים · כפתור ״ברצף״ שוב כדי להזיז מפה" : draw.loading ? "טוען בניינים…" : draw.failed ? "לא הצלחתי לטעון בניינים – נוגעים במקום הבניין כדי לסמן ידנית" : "נוגעים בבניין כדי לסמן · שטח ריק = בניין שלא במפה");
-      if (draw.active && T.n) hint(T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות · גוררים פינות להתאמה לבניין");
+        T.n ? T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות דואר" + (T.est ? " (אומדן)" : "") + (draw.loading ? " · טוען בניינים…" : draw.failed ? " · שרת המפה עמוס, מנסה שוב" : "")
+            : draw.paint ? "גוררים אצבע על הבניינים · כפתור ״ברצף״ שוב כדי להזיז מפה" : draw.loading ? "טוען בניינים…" : draw.failed ? "שרת המפה עמוס – מנסה שוב לבד…" : "נוגעים בבניין כדי לסמן · שטח ריק = בניין שלא במפה");
+      if (draw.active && T.n && !draw.loading) hint(T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות · גוררים פינות להתאמה לבניין");
       show($("ptTools"), true);
       $("ptClose").disabled = !T.n; $("ptClose").style.opacity = T.n ? 1 : .45;
       $("ptUndo").disabled = !T.n; $("ptUndo").style.opacity = T.n ? 1 : .45;
@@ -1130,7 +1130,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
     d.pts.splice(best + 1, 0, p); d.last = best + 1;
     rebuild();
   }
-  map.on("click", function (e) { if (!draw) return; if (draw.mode === "bld") { if (draw.paint) return; if (map.getZoom() >= 16) addManual([e.latlng.lat, e.latlng.lng]); return; } addPoint([e.latlng.lat, e.latlng.lng]); });
+  map.on("click", function (e) { if (!draw) return; if (draw.mode === "bld") { if (draw.paint) return; if (map.getZoom() < 16) return;
+      var ll = [e.latlng.lat, e.latlng.lng];
+      // a square only where the buildings already loaded and none is there — never because loading lagged
+      if (!cellLoaded(ll)) { hint("הבניינים כאן עוד נטענים – רגע ונוגעים שוב"); loadBuildings(); return; }
+      addManual(ll); return; } addPoint([e.latlng.lat, e.latlng.lng]); });
   $("tBld").onclick = function () { setMode("bld"); };
   $("tPoly").onclick = function () { setMode("poly"); };
   $("ptUndo").onclick = function () { var d = draw; if (d && d.mode === "bld") { var b = d.sel[d.sel.length - 1]; if (b) toggleBld(b); return; } if (!d || d.pts.length < 2) return; d.pts.splice(d.last != null && d.last < d.pts.length ? d.last : d.pts.length - 1, 1); d.last = null; rebuild(); };
@@ -1249,22 +1253,30 @@ svg.leaflet-image-layer.leaflet-interactive path {
       hs.push(m);
     });
   }
+  // One request at a time (the free map server refuses parallel ones), a padded area per request,
+  // automatic retry on another server when one is busy, and nothing is skipped silently.
+  var OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+  var ovIdx = 0, bldBusy = false, bldAgain = false, bldTries = 0, bldRetryT = null;
+  function cellKey(ll) { return Math.floor(ll[0] / CELL) + "|" + Math.floor(ll[1] / CELL); }
+  function cellLoaded(ll) { return bldCells[cellKey(ll)] === 1; }
   function loadBuildings() {
     if (!draw || draw.mode !== "bld") return;
     if (map.getZoom() < 16) { drawHint(); return; }
-    var bb = map.getBounds(), cells = [];
+    if (bldBusy) { bldAgain = true; return; }
+    var bb = map.getBounds().pad(0.35), cells = [];
     for (var la = Math.floor(bb.getSouth() / CELL); la <= Math.floor(bb.getNorth() / CELL); la++)
       for (var lo = Math.floor(bb.getWest() / CELL); lo <= Math.floor(bb.getEast() / CELL); lo++)
         if (!bldCells[la + "|" + lo]) cells.push([la, lo]);
-    if (!cells.length) return;
+    if (!cells.length) { draw.loading = 0; drawHint(); return; }
     var s = Infinity, n = -Infinity, w = Infinity, e = -Infinity;
     cells.forEach(function (c) { bldCells[c[0] + "|" + c[1]] = 2; s = Math.min(s, c[0]); n = Math.max(n, c[0] + 1); w = Math.min(w, c[1]); e = Math.max(e, c[1] + 1); });
-    draw.loading = (draw.loading || 0) + 1; drawHint();
+    bldBusy = true; draw.loading = 1; draw.failed = false; drawHint();
     var bbx = (s * CELL).toFixed(4) + "," + (w * CELL).toFixed(4) + "," + (n * CELL).toFixed(4) + "," + (e * CELL).toFixed(4);
     var q = '[out:json][timeout:25];(way["building"](' + bbx + ');relation["building"](' + bbx + '););out geom tags;';
-    fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } })
-      .then(function (r) { if (!r.ok) throw new Error("osm"); return r.json(); })
+    fetch(OVERPASS[ovIdx], { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } })
+      .then(function (r) { if (!r.ok) throw new Error("osm " + r.status); return r.json(); })
       .then(function (j) {
+        bldTries = 0;
         cells.forEach(function (c) { bldCells[c[0] + "|" + c[1]] = 1; });
         (j.elements || []).forEach(function (el) {
           var geom = el.geometry;
@@ -1279,8 +1291,13 @@ svg.leaflet-image-layer.leaflet-interactive path {
         });
         if (draw && draw.mode === "bld") Object.keys(bldAll).forEach(function (id) { drawBld(bldAll[id]); });
       })
-      .catch(function () { cells.forEach(function (c) { delete bldCells[c[0] + "|" + c[1]]; }); if (draw) draw.failed = true; })
-      .then(function () { if (draw) { draw.loading--; drawHint(); } });
+      .catch(function () {
+        cells.forEach(function (c) { delete bldCells[c[0] + "|" + c[1]]; });
+        ovIdx = (ovIdx + 1) % OVERPASS.length; bldTries++;
+        if (draw) { draw.failed = bldTries >= 4; }
+        if (bldTries < 6) { clearTimeout(bldRetryT); bldRetryT = setTimeout(loadBuildings, Math.min(8000, 1200 * bldTries)); }
+      })
+      .then(function () { bldBusy = false; if (draw) { draw.loading = 0; drawHint(); } if (bldAgain) { bldAgain = false; loadBuildings(); } });
   }
   map.on("moveend", loadBuildings);
   /* "ברצף": drag a finger across buildings to select (or unselect) all of them in one stroke.
