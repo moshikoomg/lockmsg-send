@@ -1327,6 +1327,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (draw) draw.paint = !!on;
     $("tPaint").setAttribute("aria-pressed", !!on);
     if (on) map.dragging.disable(); else map.dragging.enable();
+    // the phone browser must not treat a one-finger drag as page scrolling (it would cancel the stroke)
+    map.getContainer().style.touchAction = on ? "none" : "";
     if (draw && draw.addMissing) armMissing(false);
     if (draw) drawHint();
   }
@@ -1357,7 +1359,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function bldAt(ll) { var r = bldsNear([ll.lat, ll.lng], 0); return r[0] || null; }
   function mpp() { var c = map.getCenter(); return 40075016 * Math.cos(rad(c.lat)) / Math.pow(2, map.getZoom() + 8); }
-  var stroke = null, BRUSH_PX = 8;
+  var stroke = null, BRUSH_PX = 3;
   function evLL(e) { var r = mc.getBoundingClientRect(), ll = map.containerPointToLatLng([e.clientX - r.left, e.clientY - r.top]); return { ll: [ll.lat, ll.lng], px: [e.clientX, e.clientY] }; }
   function apply(b) {
     if (stroke.action == null) stroke.action = isSel(b.id) ? "off" : "on";
@@ -1370,8 +1372,12 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!stroke.moved && Math.abs(p.px[0] - stroke.pts[0].px[0]) + Math.abs(p.px[1] - stroke.pts[0].px[1]) > 10) stroke.moved = true;
     if (stroke.line) stroke.line.addLatLng(p.ll);
     else if (stroke.moved) stroke.line = L.polyline(stroke.pts.map(function (q) { return q.ll; }), { color: stroke.action === "off" ? "#C2412D" : "#E08A00", weight: BRUSH_PX * 2, opacity: 0.35, lineCap: "round", lineJoin: "round", interactive: false }).addTo(map);
-    var r = stroke.moved ? BRUSH_PX * mpp() : 0;
-    bldsNear(p.ll, r).forEach(apply);
+    // check the whole path between finger samples (a fast swipe skips pixels), with just a touch of tolerance
+    var r = stroke.moved ? BRUSH_PX * mpp() : 0, steps = last ? Math.max(1, Math.ceil(Math.hypot(p.px[0] - last.px[0], p.px[1] - last.px[1]) / 4)) : 1;
+    for (var k = 1; k <= steps; k++) {
+      var t = k / steps, q = last ? [last.ll[0] + (p.ll[0] - last.ll[0]) * t, last.ll[1] + (p.ll[1] - last.ll[1]) * t] : p.ll;
+      bldsNear(q, r).forEach(apply);
+    }
   }
   function endStroke(cancel) {
     var st = stroke; stroke = null; if (!st) return;
@@ -1800,6 +1806,16 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   $("setBtn").onclick = function () { clearDraw(); $("sheet").classList.remove("mini"); renderSettings(); };
 
+  // newer version published? reload once, so a phone never keeps running an old copy
+  (function () {
+    var BUILD = "1796530694";
+    try {
+      fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
+        var m = t.match(/var BUILD = "(\d+)"/);
+        if (m && m[1] !== BUILD && sessionStorage.getItem("flyer_reloaded") !== m[1]) { sessionStorage.setItem("flyer_reloaded", m[1]); location.reload(); }
+      }).catch(function () {});
+    } catch (e) {}
+  })();
   // start
   if (!camp()) { if (db.campaigns[0]) db.current = db.campaigns[0].id; }
   renderCampaign();
