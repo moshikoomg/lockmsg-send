@@ -1054,7 +1054,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (draw.mode === "bld") {
       var T = selTotals(draw.sel);
       hint(map.getZoom() < 16 ? "מגדילים את המפה כדי לראות בניינים" :
-        T.n ? T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות דואר" + (T.est ? " (אומדן)" : "") + (draw.loading ? " · טוען בניינים…" : draw.failed ? " · שרת המפה עמוס, מנסה שוב" : "")
+        !T.n && draw.loading ? "טוען בניינים…" :
+        !T.n && draw.err ? "לא נטענו בניינים (" + draw.err + ") – מנסה שוב לבד…" :
+        !T.n && draw.found === 0 && !Object.keys(bldAll).length ? "לא נמצאו בניינים במפה באזור הזה" :
+        T.n ? T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות דואר" + (T.est ? " (אומדן)" : "") + (draw.loading ? " · טוען בניינים…" : draw.err ? " · " + draw.err + ", מנסה שוב" : "")
             : draw.paint ? "מקשקשים על הבניינים · שתי אצבעות מזיזות את המפה" : draw.loading ? "טוען בניינים…" : draw.failed ? "שרת המפה עמוס – מנסה שוב לבד…" : "נוגעים בבניין כדי לסמן או לבטל");
       if (draw.active && T.n && !draw.loading) hint(T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות · גוררים פינות להתאמה לבניין");
       show($("ptTools"), true);
@@ -1276,12 +1279,88 @@ svg.leaflet-image-layer.leaflet-interactive path {
   var ovIdx = 0, bldBusy = false, bldAgain = false, bldTries = 0, bldRetryT = null;
   function cellKey(ll) { return Math.floor(ll[0] / CELL) + "|" + Math.floor(ll[1] / CELL); }
   function cellLoaded(ll) { return bldCells[cellKey(ll)] === 1; }
+  /* ---------- building data that is kept, so nobody scans twice ----------
+     1. The whole of Eilat comes as one ready file (data/eilat-buildings.json), refreshed weekly by a GitHub job.
+     2. Anything scanned outside it is saved on the device and added as one more "cluster" — the next time it's instant.
+     3. The live map server is asked only for areas that neither covers. */
+  var GI = 0.001, bldGrid = {};
+  function addBld(b) {
+    if (bldAll[b.id]) return; bldAll[b.id] = b;
+    var a = bbOf(b);
+    for (var la = Math.floor(a[0] / GI); la <= Math.floor(a[1] / GI); la++) for (var lo = Math.floor(a[2] / GI); lo <= Math.floor(a[3] / GI); lo++) (bldGrid[la + "|" + lo] = bldGrid[la + "|" + lo] || []).push(b);
+  }
+  function gridAround(pt, r) {
+    var dla = r / 110540 + 1e-6, dlo = r / (111320 * Math.cos(rad(pt[0]))) + 1e-6, seen = {}, out = [];
+    for (var la = Math.floor((pt[0] - dla) / GI); la <= Math.floor((pt[0] + dla) / GI); la++)
+      for (var lo = Math.floor((pt[1] - dlo) / GI); lo <= Math.floor((pt[1] + dlo) / GI); lo++)
+        (bldGrid[la + "|" + lo] || []).forEach(function (b) { if (!seen[b.id]) { seen[b.id] = 1; out.push(b); } });
+    return out;
+  }
+  // draw only what's around the screen (thousands of outlines stay light)
+  function drawVisible() {
+    if (!draw || draw.mode !== "bld" || map.getZoom() < 16) return;
+    var bb = map.getBounds().pad(0.3), seen = {};
+    for (var la = Math.floor(bb.getSouth() / GI); la <= Math.floor(bb.getNorth() / GI); la++)
+      for (var lo = Math.floor(bb.getWest() / GI); lo <= Math.floor(bb.getEast() / GI); lo++)
+        (bldGrid[la + "|" + lo] || []).forEach(function (b) { if (!seen[b.id]) { seen[b.id] = 1; if (!bldShapes[b.id]) drawBld(b); } });
+  }
+  map.on("moveend", drawVisible);
+  function decodeRow(r, streets) {
+    var f = r[5], poly = [], la = f[0], lo = f[1];
+    poly.push([la / 1e6, lo / 1e6]);
+    for (var i = 2; i + 1 < f.length; i += 2) { la += f[i]; lo += f[i + 1]; poly.push([la / 1e6, lo / 1e6]); }
+    var m = bldMeta({ building: r[1], "building:flats": r[2] ? String(r[2]) : "", "building:levels": r[3] ? String(r[3]) : "" });
+    return { id: r[0], poly: poly, flats: m.flats, est: m.est, kind: m.kind, levels: m.levels, street: typeof r[4] === "string" ? r[4] : (streets[r[4]] || "") };
+  }
+  function encodeEl(el, geom) {
+    var tg = el.tags || {}, pts = geom.map(function (g) { return [Math.round(g.lat * 1e6), Math.round(g.lon * 1e6)]; });
+    if (pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
+    var flat = [pts[0][0], pts[0][1]];
+    for (var i = 1; i < pts.length; i++) flat.push(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    var num = function (k) { var v = parseInt(String(tg[k] || "").split(";")[0], 10); return v > 0 ? v : null; };
+    return [(el.type === "relation" ? "r" : "w") + el.id, tg.building || "yes", num("building:flats") || num("building:units"), num("building:levels"), tg["addr:street"] || "", flat];
+  }
+  function markCells(s, w, n, e) { // every 0.004° cell fully inside the box counts as loaded
+    for (var la = Math.ceil(s / CELL); la + 1 <= n / CELL; la++) for (var lo = Math.ceil(w / CELL); lo + 1 <= e / CELL; lo++) bldCells[la + "|" + lo] = 1;
+  }
+  var osmDb = null;
+  function osmStore() {
+    return new Promise(function (res) {
+      if (osmDb) return res(osmDb);
+      try { var r = indexedDB.open("flyerops_osm", 1); r.onupgradeneeded = function () { r.result.createObjectStore("cells"); }; r.onsuccess = function () { osmDb = r.result; res(osmDb); }; r.onerror = function () { res(null); }; } catch (e) { res(null); }
+    });
+  }
+  function cacheSave(cellKeys, rows) {
+    osmStore().then(function (d) { if (!d) return; try { d.transaction("cells", "readwrite").objectStore("cells").put({ at: Date.now(), cells: cellKeys, b: rows }, "c" + Date.now()); } catch (e) {} });
+  }
+  var dataReady = Promise.all([
+    fetch("../data/eilat-buildings.json").then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+      d.b.forEach(function (r) { addBld(decodeRow(r, d.streets)); });
+      markCells(d.bbox[0], d.bbox[1], d.bbox[2], d.bbox[3]);
+    }).catch(function () {}),
+    osmStore().then(function (d) {
+      if (!d) return;
+      return new Promise(function (res) {
+        try {
+          var q = d.transaction("cells").objectStore("cells").openCursor(), old = Date.now() - 60 * 864e5;
+          q.onsuccess = function () {
+            var c = q.result; if (!c) return res();
+            if (c.value.at > old) { c.value.b.forEach(function (r) { addBld(decodeRow(r, [])); }); c.value.cells.forEach(function (k) { bldCells[k] = 1; }); }
+            c.continue();
+          };
+          q.onerror = function () { res(); };
+        } catch (e) { res(); }
+      });
+    })
+  ]).then(function () { dataReady.done = true; drawVisible(); loadBuildings(); });
+
   function loadBuildings() {
     if (!draw || draw.mode !== "bld") return;
     if (map.getZoom() < 15) { drawHint(); return; }
+    if (!dataReady.done) { draw.loading = 1; drawHint(); return; } // the ready file first, then only the gaps
     if (bldBusy) { bldAgain = true; return; }
     // load ahead in a radius around the screen, so moving a little never waits
-    var bb = map.getBounds().pad(map.getZoom() >= 16 ? 0.6 : 0.15), cells = [];
+    var bb = map.getBounds().pad(map.getZoom() >= 16 ? 0.35 : 0.1), cells = [];
     for (var la = Math.floor(bb.getSouth() / CELL); la <= Math.floor(bb.getNorth() / CELL); la++)
       for (var lo = Math.floor(bb.getWest() / CELL); lo <= Math.floor(bb.getEast() / CELL); lo++)
         if (!bldCells[la + "|" + lo]) cells.push([la, lo]);
@@ -1291,31 +1370,32 @@ svg.leaflet-image-layer.leaflet-interactive path {
     bldBusy = true; draw.loading = 1; draw.failed = false; drawHint();
     var bbx = (s * CELL).toFixed(4) + "," + (w * CELL).toFixed(4) + "," + (n * CELL).toFixed(4) + "," + (e * CELL).toFixed(4);
     var q = '[out:json][timeout:25];(way["building"](' + bbx + ');relation["building"](' + bbx + '););out geom tags;';
-    fetch(OVERPASS[ovIdx], { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } })
-      .then(function (r) { if (!r.ok) throw new Error("osm " + r.status); return r.json(); })
+    // never wait forever: a request that hangs is cut after 20s and retried on the next server
+    var ac = window.AbortController ? new AbortController() : null, cut = setTimeout(function () { if (ac) ac.abort(); }, 20000);
+    fetch(OVERPASS[ovIdx], { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ac ? ac.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error(r.status === 429 || r.status === 504 ? "השרת עמוס" : "שגיאה " + r.status); return r.json(); })
       .then(function (j) {
-        bldTries = 0;
+        bldTries = 0; var rows = []; if (draw) { draw.err = ""; draw.found = (draw.found || 0) + (j.elements || []).length; }
         cells.forEach(function (c) { bldCells[c[0] + "|" + c[1]] = 1; });
         (j.elements || []).forEach(function (el) {
           var geom = el.geometry;
           if (el.type === "relation") { // multipolygon building: use its biggest outer ring
             geom = null; (el.members || []).forEach(function (mb) { if (mb.role === "outer" && mb.geometry && (!geom || mb.geometry.length > geom.length)) geom = mb.geometry; });
           }
-          if (!geom || geom.length < 4) return;
-          var id = (el.type === "relation" ? "r" : "w") + el.id; if (bldAll[id]) return;
-          var tg = el.tags || {}, m = bldMeta(tg), poly = geom.map(function (g) { return [g.lat, g.lon]; });
-          if (poly.length > 1 && poly[0][0] === poly[poly.length - 1][0] && poly[0][1] === poly[poly.length - 1][1]) poly.pop();
-          bldAll[id] = { id: id, poly: poly, flats: m.flats, est: m.est, kind: m.kind, levels: m.levels, street: tg["addr:street"] || "" };
+          if (!geom || geom.length < 4 || geom.some(function (g) { return !g || g.lat == null; })) return;
+          var row = encodeEl(el, geom); rows.push(row); addBld(decodeRow(row, []));
         });
-        if (draw && draw.mode === "bld") Object.keys(bldAll).forEach(function (id) { drawBld(bldAll[id]); });
+        cacheSave(cells.map(function (c) { return c[0] + "|" + c[1]; }), rows); // kept on this device for next time
+        drawVisible();
       })
-      .catch(function () {
+      .catch(function (er) {
+        if (draw) draw.err = er && er.name === "AbortError" ? "השרת לא ענה" : (er && /שגיאה|עמוס/.test(er.message) ? er.message : "אין חיבור לשרת המפה");
         cells.forEach(function (c) { delete bldCells[c[0] + "|" + c[1]]; });
         ovIdx = (ovIdx + 1) % OVERPASS.length; bldTries++;
         if (draw) { draw.failed = bldTries >= 4; }
         if (bldTries < 6) { clearTimeout(bldRetryT); bldRetryT = setTimeout(loadBuildings, Math.min(8000, 1200 * bldTries)); }
       })
-      .then(function () { bldBusy = false; if (draw) { draw.loading = 0; drawHint(); } if (bldAgain) { bldAgain = false; loadBuildings(); } });
+      .then(function () { clearTimeout(cut); bldBusy = false; if (draw) { draw.loading = 0; drawHint(); } if (bldAgain) { bldAgain = false; loadBuildings(); } });
   }
   map.on("moveend", loadBuildings);
   map.on("zoomend", function () { if (draw && draw.mode === "bld") draw.sel.forEach(function (b) { labelBld(b.id); }); });
@@ -1339,10 +1419,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
     b.bb = a; b.bbN = b.poly.length; b.bbA = b.poly[0][0]; return a;
   }
   function pool() { return Object.keys(bldAll).map(function (k) { return bldAll[k]; }).concat(draw.sel.filter(function (b) { return b.manual; })); }
+  function poolNear(pt, r) { return gridAround(pt, r + 1).concat(draw.sel.filter(function (b) { return b.manual; })); }
   // buildings within r meters of a point (r=0: the one under it)
   function bldsNear(pt, r) {
     var kx = 111320 * Math.cos(rad(pt[0])), ky = 110540, dla = r / ky, dlo = r / kx, out = [];
-    pool().forEach(function (b) {
+    poolNear(pt, r).forEach(function (b) {
       var a = bbOf(b);
       if (pt[0] < a[0] - dla || pt[0] > a[1] + dla || pt[1] < a[2] - dlo || pt[1] > a[3] + dlo) return;
       if (inside(pt, b.poly)) { out.push(b); return; }
@@ -1412,7 +1493,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function enterBld() {
     bldLayer.clearLayers(); bldShapes = {};
     if (map.getZoom() < 16) map.setView(visibleCenter(), 17, { animate: false });
-    Object.keys(bldAll).forEach(function (id) { drawBld(bldAll[id]); });
+    drawVisible();
     draw.sel.forEach(function (b) { if (!bldAll[b.id]) drawBld(b); else drawBld(bldAll[b.id]); });
     if (draw.sel.length) fitVisible(L.latLngBounds([].concat.apply([], draw.sel.map(function (b) { return b.poly; }))));
     loadBuildings(); drawHint();
@@ -1560,6 +1641,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<button class="link" data-a="run" data-id="' + p.id + '">ביצוע</button><button class="link bad" data-a="del" data-id="' + p.id + '">מחיקה</button></div></div>';
     });
     h += '<button class="btn" id="addPoint" type="button">+ הוספת נקודת הפצה</button>';
+    var bt = new Date(+"1796531370" * 1000 || Date.now());
     if (T.pts.length) {
       h += '<div class="summary">' +
         line("סך פליירים", T.qty.toLocaleString("he-IL")) + line("נקודות הפצה", T.pts.length) +
@@ -1573,6 +1655,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       if (T.pts.length > 1) h += '<button class="btn out" id="routeBtn" type="button">🚗 מסלול חלוקה מומלץ</button>';
       h += '<button class="btn green" id="quoteBtn" type="button">שליחת הצעת מחיר בוואטסאפ</button>';
     }
+    h += '<p class="sub" style="font-size:11px;text-align:center;margin-top:14px">גרסה ' + bt.toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "</p>";
     setView(h);
     $("addPoint").onclick = function () { startDraw(null); };
     $("editCamp").onclick = editCampaign;
@@ -1808,7 +1891,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   // newer version published? reload once, so a phone never keeps running an old copy
   (function () {
-    var BUILD = "1796530694";
+    var BUILD = "1796531370";
     try {
       fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
         var m = t.match(/var BUILD = "(\d+)"/);
