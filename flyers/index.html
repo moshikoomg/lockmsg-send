@@ -771,6 +771,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .vx.first { width: 28px; height: 28px; background: #E08A00; border-color: #fff; }
   .vx { width: 24px; height: 24px; }
   .leaflet-pane { direction: ltr; }
+  .leaflet-tile-pane { filter: grayscale(1) contrast(.62) brightness(1.18); opacity: .7; }
   .leaflet-tooltip.cnt { background: #10221E; color: #fff; border: 0; border-radius: 9px; padding: 1px 6px; font: 800 12px Rubik, sans-serif; box-shadow: none; }
   .leaflet-tooltip.cnt::before { display: none; }
   .blist .brow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
@@ -1180,7 +1181,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   /* ================= map ================= */
   var map = L.map("map", { zoomControl: false }).setView([29.5577, 34.9519], 14); // Eilat
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 20, maxNativeZoom: 19, attribution: "© OpenStreetMap © CARTO" }).addTo(map);
+  // the regular map, made pale and grey (no key needed): streets for orientation, buildings stand out on top
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
   var zoneStyle = { color: "#E08A00", weight: 3, fillColor: "#FFB020", fillOpacity: 0.22 };
   var pointLayer = L.layerGroup().addTo(map);
   function fitVisible(bounds) {
@@ -2016,7 +2018,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<div class="acts"><button class="link" data-a="edit" data-id="' + p.id + '">עריכה</button><button class="link" data-a="dup" data-id="' + p.id + '">שכפול</button>' +
         '<button class="link" data-a="run" data-id="' + p.id + '">ביצוע</button><button class="link bad" data-a="del" data-id="' + p.id + '">מחיקה</button></div></div>';
     });
-    var bt = new Date(+"1796578682" * 1000 || Date.now());
+    var bt = new Date(+"1796582122" * 1000 || Date.now());
     if (T.pts.length) {
       h += '<div class="summary">' +
         line("סך פליירים", T.qty.toLocaleString("he-IL")) + line("נקודות הפצה", T.pts.length) +
@@ -3421,7 +3423,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   // newer version published? reload once, so a phone never keeps running an old copy
   (function () {
-    var BUILD = "1796578682";
+    var BUILD = "1796582122";
     try {
       fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
         var m = t.match(/var BUILD = "(\d+)"/);
