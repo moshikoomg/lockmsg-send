@@ -4,11 +4,11 @@ import json, sys, time, urllib.request, urllib.parse
 
 BBOX = (29.490, 34.880, 29.600, 34.995)  # south, west, north, east — Eilat
 SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
-Q = '[out:json][timeout:180];(way["building"](%s);relation["building"](%s););out geom tags;'
+Q = '[out:json][timeout:180];(way["building"](%s);relation["building"](%s);way["highway"]["name"](%s););out geom tags;'
 
 def fetch():
     b = ",".join(str(x) for x in BBOX)
-    data = urllib.parse.urlencode({"data": Q % (b, b)}).encode()
+    data = urllib.parse.urlencode({"data": Q % (b, b, b)}).encode()
     for attempt in range(6):
         url = SERVERS[attempt % len(SERVERS)]
         try:
@@ -22,7 +22,30 @@ def fetch():
 def main():
     j = fetch()
     streets, sidx, out = [], {}, []
+    # named streets, for "which street is this building on" when the building itself has no address
+    import math
+    K = 111320 * math.cos(math.radians(29.55)); segs = {}
+    def gk(la, lo): return (int(la * 1000), int(lo * 1000))
     for el in j.get("elements", []):
+        t = el.get("tags", {})
+        if "highway" in t and t.get("name") and el.get("geometry"):
+            nm = t.get("name:he") or t["name"]; g = el["geometry"]
+            for a, c in zip(g, g[1:]):
+                seg = (a["lat"], a["lon"], c["lat"], c["lon"], nm)
+                for la in range(int(min(a["lat"], c["lat"]) * 1000) - 1, int(max(a["lat"], c["lat"]) * 1000) + 2):
+                    for lo in range(int(min(a["lon"], c["lon"]) * 1000) - 1, int(max(a["lon"], c["lon"]) * 1000) + 2):
+                        segs.setdefault((la, lo), []).append(seg)
+    def nearest_street(la, lo):
+        best, bd = "", 70.0  # meters
+        for s in segs.get(gk(la, lo), []):
+            ax, ay = (s[1] - lo) * K, (s[0] - la) * 110540; bx, by = (s[3] - lo) * K, (s[2] - la) * 110540
+            dx, dy = bx - ax, by - ay; L = dx * dx + dy * dy or 1
+            t_ = max(0, min(1, -(ax * dx + ay * dy) / L)); cx, cy = ax + t_ * dx, ay + t_ * dy
+            d = math.hypot(cx, cy)
+            if d < bd: bd, best = d, s[4]
+        return best
+    for el in j.get("elements", []):
+        if "building" not in el.get("tags", {}): continue
         geom = el.get("geometry")
         if el["type"] == "relation":
             geom = None
@@ -36,6 +59,9 @@ def main():
         for a, c in zip(pts, pts[1:]): flat += [c[0] - a[0], c[1] - a[1]]  # delta-encoded micro-degrees
         t = el.get("tags", {})
         st = t.get("addr:street", "")
+        if not st:
+            cla = sum(p[0] for p in pts) / len(pts) / 1e6; clo = sum(p[1] for p in pts) / len(pts) / 1e6
+            st = nearest_street(cla, clo)
         if st and st not in sidx: sidx[st] = len(streets); streets.append(st)
         def num(k):
             try: return int(str(t.get(k, "")).split(";")[0])
