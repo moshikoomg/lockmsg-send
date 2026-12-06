@@ -701,7 +701,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
   /* sheet */
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 600; background: var(--sheet); border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px rgba(16,34,30,.18); padding: 0 16px calc(16px + env(safe-area-inset-bottom)); max-height: 52vh; overflow-y: auto; transition: max-height .25s; }
   .sheet.tall { max-height: 86vh; }
-  .sheet.mini { max-height: 112px; overflow: hidden; }
+  .sheet.mini { max-height: 150px; overflow: hidden; }
+  .cbar { display: flex; align-items: center; gap: 8px; } .cbar .ct { font-size: 18px; font-weight: 800; display: block; } .cbar .sub { margin: 0; }
+  .cacts { display: flex; gap: 8px; margin: 8px 0 2px; } .cacts .btn { flex: 1; padding: 0 8px; }
   .grip { position: sticky; top: 0; display: block; width: calc(100% + 32px); margin: 0 -16px 4px; height: 26px; border: 0; background: var(--sheet); padding: 0; z-index: 2; }
   .grip::before { content: ""; display: block; width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 10px auto 0; }
   h2 { margin: 0 0 4px; font-size: 20px; font-weight: 800; }
@@ -788,7 +790,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .fmark::after { content: ""; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 8px solid #0F3B33; }
   .fq { margin-top: 3px; background: #0F3B33; color: #fff; font: 800 12px Rubik, sans-serif; padding: 1px 7px; border-radius: 8px; }
   details.more { margin-top: 4px; } details.more summary { color: var(--brand-2); font-weight: 700; font-size: 14px; padding: 6px 0; cursor: pointer; }
-  body.viewer .sheet { max-height: 46vh; }
+  body.viewer .sheet { max-height: 60vh; } body.viewer .sheet.mini { max-height: 94px; }
   .plabel.run { background: var(--warn); }
   :focus-visible { outline: 3px solid #2B7BFF; outline-offset: 2px; }
   .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; z-index: 900; background: var(--brand); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; }
@@ -942,7 +944,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     bottom = Math.min(bottom, Math.max(20, innerHeight - top - 220)); // always keep a usable strip of map
     if (bounds && bounds.isValid && bounds.isValid()) map.fitBounds(bounds, { paddingTopLeft: [24, top], paddingBottomRight: [24, bottom], maxZoom: 17 });
   }
-  $("grip").onclick = function () { $("sheet").classList.toggle("mini"); };
+  $("grip").onclick = function () { if (ui.view === "campaign") { sheetOpen = !sheetOpen; renderCampaign(); } else $("sheet").classList.toggle("mini"); };
 
   /* ================= OpenStreetMap data for an area ================= */
   function osmPoly(poly) { return poly.map(function (p) { return p[0].toFixed(5) + " " + p[1].toFixed(5); }).join(" "); }
@@ -1718,14 +1720,18 @@ svg.leaflet-image-layer.leaflet-interactive path {
   var ui = { view: "campaign", id: null };
   function setView(html) { $("view").innerHTML = html; }
 
+  var sheetOpen = false;
   function renderCampaign() {
     ui = { view: "campaign", id: null };
     var c = camp();
     if (!c) { c = newCampaign(); }
     $("campName").textContent = c.name;
     var T = campaignTotals(c.id), S = db.settings;
-    var h = '<div class="row"><div class="grow"><h2>' + esc(c.name) + '</h2><p class="sub">' + (c.client ? esc(c.client) + " · " : "") + T.pts.length + " נקודות הפצה · " + T.qty.toLocaleString("he-IL") + ' פליירים</p></div>' +
-      '<button class="link" id="editCamp" type="button">עריכה</button></div>';
+    // the work happens on the map: the sheet is a slim bar, details open only when asked
+    var h = '<div class="cbar"><div class="grow"><b class="ct">' + esc(c.name) + '</b><div class="sub">' + (T.pts.length ? T.pts.length + " נקודות · " + T.qty.toLocaleString("he-IL") + " פליירים · " + money(T.total) : "עוד אין נקודות") + '</div></div>' +
+      '<button class="link" id="editCamp" type="button">עריכה</button></div>' +
+      '<div class="cacts"><button class="btn small" id="addPoint" type="button">+ נקודה</button>' +
+      (T.pts.length ? '<button class="btn small out" id="shareBtn" type="button">🔗 קישור סיכום</button><button class="btn small out" id="moreBtn" type="button">' + (sheetOpen ? "סגירה ▾" : "פרטים ▴") + "</button>" : "") + "</div>";
     if (!T.pts.length) h += '<div class="infobox">מתחילים בבחירת קבוצת בניינים על המפה. לכל נקודה משייכים פלייר וכמות, והמחיר מתעדכן לבד.</div>';
     var order = T.route.ids;
     T.pts.forEach(function (p, i) {
@@ -1738,8 +1744,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<div class="acts"><button class="link" data-a="edit" data-id="' + p.id + '">עריכה</button><button class="link" data-a="dup" data-id="' + p.id + '">שכפול</button>' +
         '<button class="link" data-a="run" data-id="' + p.id + '">ביצוע</button><button class="link bad" data-a="del" data-id="' + p.id + '">מחיקה</button></div></div>';
     });
-    h += '<button class="btn" id="addPoint" type="button">+ הוספת נקודת הפצה</button>';
-    var bt = new Date(+"1796533344" * 1000 || Date.now());
+    var bt = new Date(+"1796533996" * 1000 || Date.now());
     if (T.pts.length) {
       h += '<div class="summary">' +
         line("סך פליירים", T.qty.toLocaleString("he-IL")) + line("נקודות הפצה", T.pts.length) +
@@ -1752,7 +1757,6 @@ svg.leaflet-image-layer.leaflet-interactive path {
       if (open + need > S.weeklyHours) h += '<div class="warnbox">קיבולת: הקמפיין דורש ' + need.toFixed(1) + " ש׳, ויש כבר " + open.toFixed(1) + " ש׳ פתוחות. זה מעל " + S.weeklyHours + " השעות השבועיות שהגדרת.</div>";
       var allB = [].concat.apply([], T.pts.map(function (p) { return p.buildings || []; }));
       if (allB.length) h += "<h3>סיכום לפי רחוב</h3>" + streetTable(streetsOf(allB));
-      h += '<button class="btn" id="shareBtn" type="button">🔗 שליחת קישור סיכום</button>';
       if (T.pts.length > 1) h += '<button class="btn out" id="routeBtn" type="button">🚗 מסלול חלוקה מומלץ</button>';
       h += '<button class="btn green" id="quoteBtn" type="button">שליחת הצעת מחיר בוואטסאפ</button>';
     }
@@ -1760,6 +1764,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
     setView(h);
     $("addPoint").onclick = function () { startDraw(null); };
     $("editCamp").onclick = editCampaign;
+    if ($("moreBtn")) $("moreBtn").onclick = function () { sheetOpen = !sheetOpen; renderCampaign(); };
+    $("sheet").classList.remove("tall"); $("sheet").classList.toggle("mini", !!T.pts.length && !sheetOpen); if (!sheetOpen) $("sheet").scrollTop = 0;
     if ($("routeBtn")) $("routeBtn").onclick = function () { openRoute(T); };
     if ($("quoteBtn")) $("quoteBtn").onclick = function () { sendQuote(c, T); };
     if ($("shareBtn")) $("shareBtn").onclick = function () { shareView(c, T); };
@@ -2000,12 +2006,16 @@ svg.leaflet-image-layer.leaflet-interactive path {
       var f = o.f[x.e.f] || null, shapes = x.bs.length ? x.bs.map(function (b) { return b.poly; }) : (x.poly ? [x.poly] : []);
       shapes.forEach(function (poly) { L.polygon(poly, x.bs.length ? Object.assign({}, bldStyleSel, { weight: 1 }) : zoneStyle).addTo(layer); all = all.concat(poly); });
       var cl = x.bs.length ? clusterize(x.bs) : [{ c: centroid(x.poly) }];
-      cl.forEach(function (g, k) { L.marker(g.c, { icon: flyerIcon(i + 1, k === 0 && f ? f[1] : "", k === 0 ? x.e.q : null), keyboard: false }).addTo(layer); });
+      // tap a pin → the concrete details of that point, right on the map
+      var pop = '<div dir="rtl" style="font:14px Rubik,sans-serif;min-width:160px"><b style="font-size:15px">' + (i + 1) + ". " + esc(x.e.n || "נקודה " + (i + 1)) + "</b><br>" + x.e.q + " יח׳ · " + esc(x.e.s) + (f && f[0] ? "<br>" + esc(f[0]) : "") +
+        (x.e.t && x.e.t.length ? '<br><span style="color:#5A6B66">' + x.e.t.slice(0, 3).map(function (r) { return esc(r[0]) + " (" + r[1] + ")"; }).join(" · ") + "</span>" : "") + "</div>";
+      cl.forEach(function (g, k) { L.marker(g.c, { icon: flyerIcon(i + 1, k === 0 && f ? f[1] : "", k === 0 ? x.e.q : null), keyboard: false }).addTo(layer).bindPopup(pop, { offset: [0, k === 0 && (f || true) ? -70 : -6] }); });
     });
     var nb = pts.reduce(function (s, x) { return s + x.bs.length; }, 0), streets = {};
     pts.forEach(function (x) { (x.e.t || []).forEach(function (r) { var s = streets[r[0]] || (streets[r[0]] = { name: r[0], n: 0, flats: 0 }); s.n += r[1]; s.flats += r[2]; }); });
     var srows = Object.keys(streets).map(function (k) { return streets[k]; }).sort(function (a, b) { return (a.name === "ללא שם רחוב") - (b.name === "ללא שם רחוב") || b.flats - a.flats; });
-    var h = '<h2>' + esc(o.n) + '</h2><p class="sub">' + (o.c ? esc(o.c) + " · " : "") + "הפצת פליירים · " + new Date(o.d).toLocaleDateString("he-IL") + "</p>" +
+    var h = '<div class="cbar"><div class="grow"><b class="ct">' + esc(o.n) + '</b><div class="sub">' + (o.q || 0).toLocaleString("he-IL") + " פליירים · " + o.p.length + " נקודות" + (o.$ ? " · " + money(o.$[1]) : "") + '</div></div><button class="btn small out" id="vMore" type="button">פרטים ▴</button></div>' +
+      '<p class="sub" style="margin-top:12px">' + (o.c ? esc(o.c) + " · " : "") + "הפצת פליירים · " + new Date(o.d).toLocaleDateString("he-IL") + " · נוגעים בתמונה במפה לפרטים</p>" +
       '<div class="stats"><div class="stat"><b>' + (o.q || 0).toLocaleString("he-IL") + '</b><span>פליירים</span></div><div class="stat"><b>' + o.p.length + '</b><span>נקודות</span></div>' +
       (o.$ ? '<div class="stat"><b>' + money(o.$[1]) + '</b><span>כולל מע״מ</span></div>' : nb ? '<div class="stat"><b>' + nb + '</b><span>בניינים</span></div>' : "") + "</div>";
     h += pts.map(function (x, i) {
@@ -2014,6 +2024,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
     }).join("");
     if (srows.length) h += "<h3>לפי רחוב</h3>" + streetTable(srows);
     setView(h);
+    $("sheet").classList.add("mini");
+    $("vMore").onclick = function () { var open = $("sheet").classList.toggle("mini"); this.textContent = open ? "פרטים ▴" : "סגירה ▾"; };
     if (all.length) setTimeout(function () { fitVisible(L.latLngBounds(all)); }, 60);
   }
   function flyerIcon(n, thumb, qty) {
@@ -2102,7 +2114,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   // newer version published? reload once, so a phone never keeps running an old copy
   (function () {
-    var BUILD = "1796533344";
+    var BUILD = "1796533996";
     try {
       fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
         var m = t.match(/var BUILD = "(\d+)"/);
