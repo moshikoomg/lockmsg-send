@@ -907,6 +907,14 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #view.cin-anim > * { animation: cIn .22s ease-out both; }
   @keyframes cIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { #view.cin-anim > * { animation: none; } }
+  .cedit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .cedit button { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font-weight: 700; font-size: 14px; }
+  .cedit button[aria-pressed="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .cnum { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+  .cnum button { width: 46px; height: 46px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font-size: 22px; font-weight: 700; }
+  .cnum input { flex: 1; text-align: center; font-size: 20px; font-weight: 800; }
+  .cbtns { display: flex; gap: 8px; } .cbtns .btn { flex: 1; } .cbtns .btn.out { flex: 0 0 auto; width: auto; padding: 0 18px; }
+  @media (min-width: 900px) { body.cust .sheet.ccard.cslim { top: auto; bottom: 16px; width: 380px; max-height: 70vh; overflow-y: auto; } body.cmap .ctop { right: 16px; } body.cmap .cfab { top: 76px; } }
   @media (min-width: 900px) { .ccoach { position: fixed; bottom: 24px; left: 16px; max-width: 560px; } .cfab { top: 72px; bottom: auto !important; left: 16px; right: auto; } .cfab .deskonly { display: inline-block; } .cmenu { top: 56px; bottom: auto; left: auto; right: 0; } }
   /* computer: the map fills the screen, everything else sits in a panel on the right */
   @media (min-width: 900px) {
@@ -954,11 +962,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
   <div class="ccoach hidden" id="ctCoach" role="dialog" aria-label="הסבר קצר"><span id="ctCoachTxt"></span><button id="ctGot" type="button">הבנתי</button></div>
 </div>
 <div class="cfab hidden" id="cFab">
-  <div class="cseg" role="group" aria-label="מצב העבודה במפה"><button id="ctAdd" type="button" aria-pressed="true">סימון</button><button id="ctDel" type="button" aria-pressed="false">הסרה</button><button id="ctPan" type="button" aria-pressed="false" class="deskonly">הזזה</button></div>
   <span style="flex:1"></span>
   <button class="cico" id="ctUndo" type="button" aria-label="ביטול הפעולה האחרונה"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 14l-5-5 5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
   <button class="cico" id="ctMore" type="button" aria-label="עוד אפשרויות" aria-expanded="false" aria-controls="ctMenu"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
-  <div class="cmenu hidden" id="ctMenu" role="menu"><button id="ctAll" type="button" role="menuitem">כל הבניינים שבמסך</button><button id="ctFlats" type="button" role="menuitem">להשאיר רק בנייני דירות</button><button id="ctArea" type="button" role="menuitem">אזור נוסף עם פלייר אחר</button><button id="ctMiss" type="button" role="menuitem">בניין שלא מופיע במפה</button></div>
+  <div class="cmenu hidden" id="ctMenu" role="menu"><button id="ctAll" type="button" role="menuitem">כל הבניינים שבמסך</button><button id="ctFlats" type="button" role="menuitem">להשאיר רק בנייני דירות</button><button id="ctArea" type="button" role="menuitem">אזור נוסף עם פלייר אחר</button><button id="ctMiss" type="button" role="menuitem">בניין שלא מופיע במפה</button><button id="ctEdit" type="button" role="menuitem" class="hidden">עריכת בניינים (מנהל)</button></div>
 </div>
 
 <section class="sheet" id="sheet" aria-live="polite">
@@ -1506,17 +1513,33 @@ svg.leaflet-image-layer.leaflet-interactive path {
   // so without a count the estimate follows its real footprint: area × floors ÷ average flat size.
   function flatsOf(b) {
     if (b.override != null) return b.override;
+    var rg = bldReg[b.id]; if (rg && rg.flats != null) return rg.flats;
     if (b.flats != null && !b.manual) return b.flats;
     var S = db.settings, lv = b.levels || +S.defaultLevels || 1;
     return Math.max(1, Math.round(areaM2(b.poly) * lv * 0.8 / Math.max(20, +S.flatM2 || 90)));
   }
-  function isEst(b) { return b.override == null && (b.manual || b.est); }
+  function isEst(b) { if (bldReg[b.id] && bldReg[b.id].flats != null) return false; return b.override == null && (b.manual || b.est); }
+  /* the admin's corrections to the map (table fl_buildings): real mailbox counts, and buildings nobody can pick.
+     Without a correction, a building the map data marks as non-residential (shop, school, industry…) is locked too. */
+  var bldReg = {}, regLoaded = false;
+  var LOCK_TXT = { nonres: "לא בניין מגורים", noaccess: "אין גישה לתיבות הדואר", forbidden: "אסור לחלק בבניין הזה" };
+  function lockOf(b) { if (!b || b.manual) return null; var r = bldReg[b.id]; if (r) return r.status && r.status !== "ok" ? r.status : null; return b.flats === 0 ? "nonres" : null; }
+  function loadReg() {
+    if (!sb) return Promise.resolve(); regLoaded = true;
+    return sb.from("fl_buildings").select("id,flats,status,note").then(function (r) {
+      if (r.error || !r.data) { regLoaded = false; return; }
+      bldReg = {}; r.data.forEach(function (x) { bldReg[x.id] = x; });
+      Object.keys(bldShapes).forEach(function (id) { var b = bldAll[id]; if (b) bldShapes[id].setStyle(styleFor(b)); });
+      if (CUST && cst.step === "map") custMapCard();
+    });
+  }
   function selOf(id) { return draw ? draw.sel.find(function (x) { return x.id === id; }) : null; }
   var bldStyle = { color: "#6E807A", weight: 1.2, fillColor: "#FFFFFF", fillOpacity: 0.95 };
-  var bldStyleNon = { color: "#B9C2BE", weight: 1, fillColor: "#EEF1EF", fillOpacity: 0.7, dashArray: "3 3" };
+  var bldStyleNon = { color: "#C3CBC7", weight: 1, fillColor: "#E3E7E5", fillOpacity: 0.55, dashArray: "3 3" };
+  var bldStyleLock = { color: "#C98F84", weight: 1.2, fillColor: "#F3E4E0", fillOpacity: 0.7, dashArray: "2 4" };
   var bldStyleSel = { color: "#B86E00", weight: 2, fillColor: "#FFB020", fillOpacity: 0.75, dashArray: null };
   function isSel(id) { return draw && draw.sel.some(function (b) { return b.id === id; }); }
-  function styleFor(b) { return isSel(b.id) ? bldStyleSel : (b.flats === 0 && !b.manual ? bldStyleNon : bldStyle); }
+  function styleFor(b) { if (isSel(b.id)) return bldStyleSel; var l = lockOf(b); return l ? (l === "nonres" ? bldStyleNon : bldStyleLock) : bldStyle; }
   function drawBld(b) {
     var s = bldShapes[b.id];
     if (!s) { s = L.polygon(b.poly, Object.assign({ renderer: bldCanvas }, styleFor(b))).addTo(bldLayer); s.on("click", function (e) { L.DomEvent.stop(e); toggleBld(b); }); bldShapes[b.id] = s; }
@@ -1535,6 +1558,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function toggleBld(b, fromPaint) {
     if (!draw || draw.mode !== "bld") return;
+    if (CUST && cst.editB && !fromPaint) { bldEdit(b); return; }
+    if (CUST && !isSel(b.id) && lockOf(b)) { if (!fromPaint) toast("אי אפשר לבחור: " + LOCK_TXT[lockOf(b)]); return; }
     if (draw.addMissing && !fromPaint) { hint("כאן כבר יש בניין במפה – נוגעים בו כדי לסמן"); return; }
     if (draw.paint && !fromPaint) return;
     var i = draw.sel.findIndex(function (x) { return x.id === b.id; });
@@ -1745,7 +1770,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function evLL(e) { var r = mc.getBoundingClientRect(), ll = map.containerPointToLatLng([e.clientX - r.left, e.clientY - r.top]); return { ll: [ll.lat, ll.lng], px: [e.clientX, e.clientY] }; }
   function apply(b) {
     stroke.action = draw.erase ? "off" : "on"; // a stroke or a loop never undoes the other kind
-    if ((stroke.action === "on") !== isSel(b.id)) { toggleBld(b, true); stroke.changed.push(b); }
+    if ((stroke.action === "on") !== isSel(b.id)) { var was = isSel(b.id); toggleBld(b, true); if (isSel(b.id) !== was) stroke.changed.push(b); }
   }
   // does the path enclose an area? (a rough circle counts even if it doesn't quite close — we close it for you)
   function loopish(pts) {
@@ -1788,6 +1813,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (st.close) map.removeLayer(st.close);
     if (cancel) { st.changed.forEach(function (b) { toggleBld(b, true); }); return; }
     if (!st.moved) {
+      if (draw.smart) { if (!st.changed.length && st.b0) toggleBld(st.b0, true); return; }
       // a tap: in ✍️ סימון a tap on a selected building unselects it (quick fix for one building)
       if (st.b0 && st.was && !draw.erase) { toggleBld(st.b0, true); return; }
       if (!st.changed.length) hint(cellLoaded(st.pts[0].ll) ? "אין כאן בניין במפה · בניין שחסר במפה: ״✏️ בניין חסר״" : "הבניינים כאן עוד נטענים – רגע ונוגעים שוב");
@@ -1802,18 +1828,33 @@ svg.leaflet-image-layer.leaflet-interactive path {
     }
   }
   var mc = map.getContainer(), downs = {};
+  // smart mode (customer, phone and computer alike): no mode buttons. Pressing on a house starts selecting
+  // (or unselecting, if that house was already chosen); pressing anywhere else moves the map as usual.
+  function smartHit(e) {
+    var p = evLL(e), tol = (e.pointerType === "touch" ? 7 : 2) * mpp();
+    return bldsNear(p.ll, 0)[0] || bldsNear(p.ll, tol)[0] || null;
+  }
+  function smartOff() { if (draw && draw.smartHold) { draw.smartHold = false; draw.smartB = null; draw.erase = false; map.dragging.enable(); } }
+  mc.addEventListener("pointerdown", function (e) {
+    if (!CUST || !draw || !draw.smart || draw.mode !== "bld" || draw.addMissing || cst.editB || !e.isPrimary || Object.keys(downs).length) return;
+    if (e.target.closest && e.target.closest(".leaflet-marker-icon,.leaflet-control")) return;
+    var b = smartHit(e);
+    if (!b || (lockOf(b) && !isSel(b.id))) return; // empty ground or a locked building: the map moves
+    map.dragging.disable(); draw.smartHold = true; draw.smartB = b; draw.erase = isSel(b.id);
+  }, true);
   mc.addEventListener("pointerdown", function (e) {
     downs[e.pointerId] = 1;
-    if (Object.keys(downs).length > 1) { endStroke(true); return; } // second finger: it's a move/zoom
+    if (Object.keys(downs).length > 1) { endStroke(true); smartOff(); return; } // second finger: it's a move/zoom
     if (!draw || !draw.paint || draw.mode !== "bld" || draw.addMissing || !e.isPrimary) return;
+    if (draw.smart && !draw.smartHold) return;
     if (e.target.closest && e.target.closest(".leaflet-marker-icon")) return; // corner handles of a manual building
     stroke = { id: e.pointerId, action: null, pts: [], changed: [], moved: false, line: null, snap: draw.sel.slice() };
-    var b0 = bldAt(L.latLng(evLL(e).ll)); stroke.b0 = b0; stroke.was = b0 ? isSel(b0.id) : false;
+    var b0 = (draw.smart && draw.smartB) || bldAt(L.latLng(evLL(e).ll)); stroke.b0 = b0; stroke.was = b0 ? isSel(b0.id) : false;
     paintAt(e);
   });
   mc.addEventListener("pointermove", function (e) { if (stroke && e.pointerId === stroke.id) paintAt(e); });
   ["pointerup", "pointercancel"].forEach(function (t) {
-    window.addEventListener(t, function (e) { delete downs[e.pointerId]; if (stroke && e.pointerId === stroke.id) endStroke(t === "pointercancel"); });
+    window.addEventListener(t, function (e) { delete downs[e.pointerId]; if (stroke && e.pointerId === stroke.id) endStroke(t === "pointercancel"); if (!Object.keys(downs).length) smartOff(); });
   });
   // ✍️ סימון: strokes only ADD.  ➖ מחיקה: strokes only REMOVE.  Both off: one finger moves the map.
   $("tPaint").onclick = function () { if (!draw) return; setPaint(!(draw.paint && !draw.erase), false); };
@@ -2018,7 +2059,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<div class="acts"><button class="link" data-a="edit" data-id="' + p.id + '">עריכה</button><button class="link" data-a="dup" data-id="' + p.id + '">שכפול</button>' +
         '<button class="link" data-a="run" data-id="' + p.id + '">ביצוע</button><button class="link bad" data-a="del" data-id="' + p.id + '">מחיקה</button></div></div>';
     });
-    var bt = new Date(+"1796582122" * 1000 || Date.now());
+    var bt = new Date(+"1796584932" * 1000 || Date.now());
     if (T.pts.length) {
       h += '<div class="summary">' +
         line("סך פליירים", T.qty.toLocaleString("he-IL")) + line("נקודות הפצה", T.pts.length) +
@@ -2908,7 +2949,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function cPt(c) { return c ? pointsOf(c.id)[0] || null : null; }
   function cQty(p) { var c = db.campaigns.find(function (x) { return x.id === p.campaignId; }) || {}, full = Math.max(10, selTotals(p.buildings || []).flats), pct = c.qtyPct || p.qtyPct || 1; return pct === 1 ? full : Math.max(10, Math.round(full * pct / 10) * 10); }
   function cPage(html, mode) {
-    var s = $("sheet"); s.classList.remove("mini", "tall"); s.classList.toggle("cpage", mode === "page"); s.classList.toggle("ccard", mode === "card");
+    ui.view = "cust"; // so a background refresh of the account screen never pops up over the customer flow
+    var s = $("sheet"); s.classList.remove("mini", "tall", "cslim"); s.classList.toggle("cpage", mode === "page"); s.classList.toggle("ccard", mode === "card" || mode === "slim"); if (mode === "slim") s.classList.add("cslim");
     var v = $("view"); v.classList.remove("cin-anim"); setView(html); void v.offsetWidth; v.classList.add("cin-anim"); s.scrollTop = 0;
   }
   function cHead(title, sub, back, step) {
@@ -2969,46 +3011,34 @@ svg.leaflet-image-layer.leaflet-interactive path {
   /* ---------- where is the business ---------- */
   function cStart() {
     clearDraw(); custTop(false);
-    cst = { step: "start", r: 250, center: null, name: "" };
-    var h = cHead("איפה העסק שלך?", "נפתח את המפה שם ונציע את הבניינים הקרובים", true) +
-      '<label class="cpill flat">' + IC.search + '<input id="cQ" placeholder="שם הרחוב" autocomplete="off" aria-label="הרחוב של העסק"></label><div id="cRes" class="cres hidden"></div>' +
-      '<button class="crow" id="cHere" type="button">' + IC.loc + '<span class="grow"><b>אני נמצא בעסק עכשיו</b></span></button>' +
-      '<button class="cset" id="cROpen" type="button" aria-expanded="false" style="margin-top:12px"><span>מרחק</span><b id="cRVal">כמה רחובות סביב העסק</b><i>שינוי</i></button>' +
-      '<div class="copts hidden" id="cR"><button type="button" data-r="120" aria-pressed="false">הליכה קצרה<small>הבניינים הכי קרובים</small></button><button type="button" data-r="250" aria-pressed="true">כמה רחובות</button><button type="button" data-r="500" aria-pressed="false">שכונה</button></div>' +
-      '<p class="sub" id="cFound" style="margin-top:12px"></p>' +
-      '<button class="btn" id="cShow" type="button" disabled>להצגת הבניינים במפה</button><button class="link" id="cSelf" type="button" style="display:block;margin:8px auto 0">או לסמן לבד על המפה</button>';
+    cst = { step: "start" };
+    var h = cHead("איפה מחלקים?", "המפה תיפתח שם, ואתם בוחרים את הבתים", true) +
+      '<label class="cpill flat">' + IC.search + '<input id="cQ" placeholder="שם הרחוב" autocomplete="off" aria-label="רחוב או שכונה"></label><div id="cRes" class="cres hidden"></div>' +
+      '<button class="crow" id="cHere" type="button">' + IC.loc + '<span class="grow"><b>אני נמצא שם עכשיו</b></span></button>' +
+      '<button class="link" id="cSelf" type="button" style="display:block;margin:14px auto 0">לפתוח את המפה בלי כתובת</button>';
     cPage(h, "page");
     onBack(cHome);
-    function upd() {
-      if (!cst.center) { $("cFound").textContent = ""; $("cShow").disabled = true; return; }
-      var bs = nearRes(cst.center, cst.r), fl = bs.reduce(function (s, b) { return s + flatsOf(b); }, 0);
-      $("cFound").textContent = bs.length ? "נמצאו " + bs.length + " בנייני מגורים, כ-" + fl + " תיבות דואר. אפשר להוסיף ולהוריד במפה." : "לא נמצאו בנייני מגורים קרובים. אפשר לבחור מרחק גדול יותר או לסמן לבד.";
-      $("cShow").disabled = !bs.length;
-      map.setView(cst.center, cst.r > 300 ? 16 : 17);
-    }
-    dataReady.then(function () {
-      wireSearch($("cQ"), $("cRes"), function (s) { cst.center = s.c; cst.name = s.name; upd(); });
-    });
-    $("cHere").onclick = function () { geo(function (c) { cst.center = c; cst.name = "המיקום שלי"; $("cQ").value = ""; dataReady.then(upd); }); };
-    $("cROpen").onclick = function () { var o = $("cR").classList.contains("hidden"); show($("cR"), o); this.setAttribute("aria-expanded", o); };
-    $("cR").querySelectorAll("[data-r]").forEach(function (b) { b.onclick = function () { cst.r = +b.dataset.r; $("cR").querySelectorAll("[data-r]").forEach(function (x) { x.setAttribute("aria-pressed", x === b); }); $("cRVal").textContent = b.firstChild.textContent + (cst.r === 250 ? " סביב העסק" : ""); show($("cR"), false); $("cROpen").setAttribute("aria-expanded", false); upd(); }; });
-    $("cShow").onclick = function () { cMap({ center: cst.center, r: cst.r }); };
-    $("cSelf").onclick = function () { cMap({ center: cst.center }); };
+    dataReady.then(function () { wireSearch($("cQ"), $("cRes"), function (s) { cMap({ center: s.c }); }); });
+    $("cHere").onclick = function () { geo(function (c) { dataReady.then(function () { cMap({ center: c }); }); }); };
+    $("cSelf").onclick = function () { cMap({}); };
   }
 
   /* ---------- step 1: buildings on the map ---------- */
-  function custTop(on) { show($("cTop"), !!on); show($("cFab"), !!on); cMenu(false); if (!on) show($("ctCoach"), false); }
+  function custTop(on) {
+    show($("cTop"), !!on); show($("cFab"), !!on); cMenu(false); document.body.classList.toggle("cmap", !!on);
+    if (!on) { show($("ctCoach"), false); map.setMinZoom(0); map.doubleClickZoom.enable(); if (cst) cst.editB = false; }
+  }
   function cMenu(on) { show($("ctMenu"), !!on); $("ctMore").setAttribute("aria-expanded", !!on); }
   function cAddArea() {
     var c = cDraft(); if (!draw) return;
-    if (!draw.sel.length) { toast("קודם מסמנים בניינים באזור הזה"); return; }
-    cSaveSel(); cMap({ area: pointsOf(c.id).length }); toast("אזור " + pointsOf(c.id).length + ": מסמנים את הבניינים שלו");
+    if (!draw.sel.length && !cAreas(c).length) { toast("קודם מסמנים בתים באזור הראשון"); return; }
+    var prev = cst.area || 0; if (draw.sel.length) { cSaveSel(); prev = cst.area; }
+    cMap({ area: pointsOf(c.id).length, adding: true, prev: prev, keepView: true });
   }
-  function cSegSync() {
+  function cAddDone(ok) {
     if (!draw) return;
-    $("ctAdd").setAttribute("aria-pressed", !!(draw.paint && !draw.erase));
-    $("ctDel").setAttribute("aria-pressed", !!(draw.paint && draw.erase));
-    $("ctPan").setAttribute("aria-pressed", !draw.paint);
+    if (ok && draw.sel.length) { cSaveSel(); cMap({ area: cst.area, keepView: true }); toast("האזור נשמר"); return; }
+    var back = cst.prev || 0; draw.sel = []; cMap({ area: back, keepView: true });
   }
   function cAreas(c) { return c ? pointsOf(c.id).filter(function (p) { return p.buildings && p.buildings.length; }) : []; }
   function cMap(opt) {
@@ -3016,9 +3046,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var c = cDraft(), areas = pointsOf(c.id), ai = opt.area != null ? opt.area : Math.min(c.curArea || 0, Math.max(0, areas.length - 1)), p = areas[ai] || null;
     c.curArea = ai;
     clearDraw(); pointLayer.clearLayers();
-    cst = { step: "map", undo: [], area: ai };
+    cst = { step: "map", undo: [], area: ai, adding: !!opt.adding, prev: opt.prev };
     draw = { mode: "bld", pts: [], marks: [], mids: [], layer: null, editId: p ? p.id : null, sel: p && p.buildings ? p.buildings.map(function (b) { return Object.assign({}, b); }) : [] };
-    if (opt.center && opt.r) nearRes(opt.center, opt.r).forEach(function (b) { if (!isSel(b.id) && !cTaken(c, b.id, ai)) draw.sel.push(b); });
     // the other areas stay visible (muted, with their number), so it's clear which buildings belong where
     areas.forEach(function (q, k) {
       if (k === ai || !q.buildings) return;
@@ -3027,12 +3056,19 @@ svg.leaflet-image-layer.leaflet-interactive path {
       L.marker(centroid(q.poly), { icon: fl && fl.thumb ? flyerIcon(k + 1, fl.thumb, null) : L.divIcon({ className: "", html: '<div class="plabel" style="background:#5A6B66">' + (k + 1) + "</div>", iconSize: [28, 28] }), interactive: false, keyboard: false }).addTo(pointLayer);
     });
     custTop(true); $("ctQ").value = ""; show($("ctRes"), false);
-    cPage("", "card");
-    setPaint(true, false); cSegSync();
-    if (opt.center && !draw.sel.length) map.setView(opt.center, 17, { animate: false });
-    enterBld();
+    cPage("", "slim");
+    // one gesture set for phone and computer: press on a house = select, press elsewhere = move the map
+    setPaint(false); draw.paint = true; draw.smart = true; mc.style.touchAction = "none";
+    map.doubleClickZoom.disable();
+    var keep = opt.keepView && map.getZoom() >= 16;
+    if (opt.center) map.setView(opt.center, 17, { animate: false });
+    if (keep || opt.center) { var s0 = draw.sel; draw.sel = []; enterBld(); draw.sel = s0; draw.sel.forEach(function (b) { drawBld(bldAll[b.id] || b); }); }
+    else enterBld();
+    map.setMinZoom(16); // never so far out that houses can't be touched
+    if (!regLoaded) loadReg();
+    $("ctEdit").classList.toggle("hidden", !mk.admin);
     var seen = false; try { seen = localStorage.getItem("fl_coach") === "1"; } catch (e) {}
-    $("ctCoachTxt").innerHTML = wide() ? "<b>לחיצה</b> על בניין מסמנת אותו · <b>גרירה</b> מסמנת כמה" : "<b>נגיעה</b> בבניין מסמנת אותו · <b>גרירת אצבע</b> מסמנת כמה · <b>שתי אצבעות</b> מזיזות";
+    $("ctCoachTxt").innerHTML = (wide() ? "<b>לחיצה</b> על בית מסמנת אותו · <b>גרירה מבית</b> מסמנת כמה" : "<b>נגיעה</b> בבית מסמנת אותו · <b>גרירה מבית</b> מסמנת כמה") + " · גרירה מחוץ לבתים מזיזה את המפה";
     show($("ctCoach"), !seen);
     custMapCard();
   }
@@ -3080,46 +3116,73 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function custMapCard() {
     if (!CUST || cst.step !== "map" || !draw) return;
+    if (cst.editB) { bldEditCard(); return; }
+    $("view").classList.remove("cin-anim"); // the card updates on every tap: no entrance animation each time
+    function hn(n) { return n === 1 ? "בית אחד" : n + " בתים"; }
     var c = cDraft(), areas = pointsOf(c.id), ai = cst.area || 0, nA = Math.max(areas.length, ai + 1);
-    var T = selTotals(draw.sel), q = quoteAll(c), W = wide();
-    var status = draw.loading ? "טוען בניינים…" : draw.err ? "השרת לא ענה, מנסה שוב לבד…" : map.getZoom() < 16 ? "מגדילים את המפה כדי לראות בניינים" : W ? "לוחצים או גוררים על הבניינים" : "גוררים אצבע על הבניינים";
-    var h = W ? cHead("בוחרים בניינים", "סמנו על המפה את הבניינים שיקבלו פלייר", true, 1) : "";
-    // areas: each one can get its own flyer. One area is the default, a second one is one tap away
-    var tabs = "";
-    if (nA > 1) tabs = '<div class="careas" role="tablist" aria-label="אזורים">' + Array.apply(null, Array(nA)).map(function (_, k) {
-      var n = k === ai ? T.n : (areas[k] && areas[k].buildings ? areas[k].buildings.length : 0);
-      return '<button type="button" role="tab" data-area="' + k + '" aria-selected="' + (k === ai) + '">אזור ' + (k + 1) + " · " + n + "</button>"; }).join("") +
-      '<button type="button" id="cAddA" aria-label="אזור נוסף">+</button></div>';
-    h += tabs;
-    if (W && T.n) h += '<div class="row"><h3 class="grow" style="margin:6px 0">' + (nA > 1 ? "אזור " + (ai + 1) + " לפי רחוב" : "לפי רחוב") + '</h3><button class="link" id="cClr" type="button">ניקוי</button></div>' +
-      streetsOf(draw.sel).slice(0, 6).map(function (r) { return '<div class="cst"><span class="cdot">' + r.n + '</span><div class="grow"><b>' + esc(r.name) + "</b><br><small>" + r.n + " בניינים · כ-" + r.flats + ' תיבות</small></div><button class="cx" type="button" data-st="' + esc(r.name) + '" aria-label="הסרת הרחוב ' + esc(r.name) + '">✕</button></div>'; }).join("") +
-      (streetsOf(draw.sel).length > 6 ? '<p class="sub" style="margin-top:8px">ועוד ' + (streetsOf(draw.sel).length - 6) + " רחובות</p>" : "");
-    if (W && !T.n) h += '<div class="infobox">לחיצה על בניין מסמנת אותו · גרירה עם העכבר מסמנת כמה · עיגול סגור מוסיף את כל מה שבתוכו · גלגלת לזום · Ctrl+Z לביטול</div>';
-    var allN = 0, allF = 0; areas.forEach(function (x, k) { if (k !== ai && x.buildings) { allN += x.buildings.length; allF += selTotals(x.buildings).flats; } }); allN += T.n; allF += T.flats;
-    h += (W ? '<div class="cfoot" style="display:block">' : "") + '<div class="ctot"><div class="cic">' + IC.house + '</div><div class="grow"><b aria-live="polite">' + (allN ? allN + " בניינים" : "עוד לא נבחרו בניינים") + "</b><span>" + (allN ? "כ-" + allF + " תיבות דואר" + (nA > 1 ? " · " + nA + " אזורים" : "") + (draw.loading ? " · טוען…" : "") : status) + "</span></div>" +
-      (q ? '<div class="cprice"><b>' + money(q.total) + "</b><span>כולל מע״מ</span></div>" : "") + "</div>" +
-      (W && nA === 1 && T.n ? '<button class="link" id="cAddA" type="button" style="display:block;padding:8px 0 0">+ אזור נוסף עם פלייר אחר</button>' : "") +
-      '<button class="btn" id="cNext" type="button"' + (allN ? "" : " disabled") + ">המשך לפלייר וכמות</button>" + (W ? "</div>" : "");
+    var T = selTotals(draw.sel), q = quoteAll(c);
+    var status = draw.loading ? "טוען בתים…" : draw.err ? "השרת לא ענה, מנסה שוב לבד…" : (wide() ? "לוחצים על בית כדי לסמן" : "נוגעים בבית כדי לסמן");
+    var h;
+    if (cst.adding) {
+      h = '<div class="ctot"><div class="cic">' + IC.house + '</div><div class="grow"><b aria-live="polite">אזור ' + (ai + 1) + (T.n ? " · " + hn(T.n) : "") + "</b><span>" + (T.n ? (T.est ? "כ-" : "") + T.flats + " תיבות דואר" : status) + "</span></div></div>" +
+        '<div class="cbtns"><button class="btn out" id="cAddX" type="button">ביטול</button><button class="btn" id="cAddOk" type="button"' + (T.n ? "" : " disabled") + ">סיימתי</button></div>";
+    } else {
+      var allN = 0, allF = 0, allE = T.est; areas.forEach(function (x, k) { if (k !== ai && x.buildings) { var t = selTotals(x.buildings); allN += x.buildings.length; allF += t.flats; allE = allE || t.est; } }); allN += T.n; allF += T.flats;
+      h = (nA > 1 ? '<div class="careas" role="tablist" aria-label="אזורים">' + Array.apply(null, Array(nA)).map(function (_, k) {
+            var n = k === ai ? T.n : (areas[k] && areas[k].buildings ? areas[k].buildings.length : 0);
+            return '<button type="button" role="tab" data-area="' + k + '" aria-selected="' + (k === ai) + '">אזור ' + (k + 1) + " · " + n + "</button>"; }).join("") + "</div>" : "") +
+        '<div class="ctot"><div class="cic">' + IC.house + '</div><div class="grow"><b aria-live="polite">' + (allN ? hn(allN) : "עוד לא נבחרו בתים") + "</b><span>" + (allN ? (allE ? "כ-" : "") + allF + " תיבות דואר" : status) + "</span></div>" +
+        (q ? '<div class="cprice"><b>' + money(q.total) + "</b><span>כולל מע״מ</span></div>" : "") + "</div>" +
+        '<button class="btn" id="cNext" type="button"' + (allN ? "" : " disabled") + ">המשך</button>";
+    }
     setView(h);
-    onBack(function () { cSaveSel(); cStart(); });
-    $("cNext").onclick = function () { cSaveSel(); if (cAreas(c).length) cFlyer(); };
-    if ($("cAddA")) $("cAddA").onclick = cAddArea;
-    if (!W) requestAnimationFrame(function () { $("cFab").style.bottom = ($("sheet").offsetHeight + 24) + "px"; });
+    if ($("cAddOk")) { $("cAddOk").onclick = function () { cAddDone(true); }; $("cAddX").onclick = function () { cAddDone(false); }; }
+    if ($("cNext")) $("cNext").onclick = function () { cSaveSel(); if (cAreas(c).length) cFlyer(); };
+    show($("ctMore"), !cst.adding);
+    if (!wide()) requestAnimationFrame(function () { $("cFab").style.bottom = ($("sheet").offsetHeight + 24) + "px"; });
     $("view").querySelectorAll("[data-area]").forEach(function (b) { b.onclick = function () { var k = +b.dataset.area; if (k === ai) return; var before = pointsOf(c.id).length; cSaveSel(); if (pointsOf(c.id).length < before && k > ai) k--; cMap({ area: k }); }; });
-    if ($("cClr")) $("cClr").onclick = function () { cSnap(); draw.sel.slice().forEach(function (b) { toggleBld(b, true); }); };
-    $("view").querySelectorAll("[data-st]").forEach(function (x) { x.onclick = function () { cSnap(); draw.sel.filter(function (b) { return (b.street || "ללא שם רחוב") === x.dataset.st; }).forEach(function (b) { toggleBld(b, true); }); }; });
+  }
+  /* ---------- admin: correct the map ----------
+     Tap a building → its real mailbox count, and whether it can be picked at all. Saved for everyone. */
+  function bldEditCard() {
+    setView('<div class="ctot"><div class="cic">' + IC.house + '</div><div class="grow"><b>עריכת בניינים</b><span>נוגעים בבניין כדי לעדכן תיבות ומצב</span></div></div>' +
+      '<button class="btn" id="cEdDone" type="button">סיום עריכה</button>');
+    $("cEdDone").onclick = function () { cst.editB = false; custMapCard(); };
+    if (!wide()) requestAnimationFrame(function () { $("cFab").style.bottom = ($("sheet").offsetHeight + 24) + "px"; });
+  }
+  function bldEdit(b) {
+    var r = bldReg[b.id] || {}, st = r.status || (lockOf(b) || "ok"), n = flatsOf(b);
+    var opts = [["ok", "אפשר לחלק"], ["nonres", "לא למגורים"], ["noaccess", "אין גישה"], ["forbidden", "אסור לחלק"]];
+    setView('<div class="row"><div class="grow"><b style="font-size:17px">' + esc(b.street || "בניין") + '</b><div class="sub" style="margin:0">' + (r.flats != null ? "מספר מעודכן" : isEst(b) ? "המספר כרגע הוא הערכה" : "מספר מנתוני המפה") + '</div></div></div>' +
+      '<label for="cEdN">תיבות דואר בבניין</label><div class="cnum"><button type="button" id="cEdM" aria-label="פחות">−</button><input class="field" id="cEdN" type="number" inputmode="numeric" min="0" max="2000" value="' + n + '"><button type="button" id="cEdP" aria-label="יותר">+</button></div>' +
+      '<div class="cedit" role="group" aria-label="מצב הבניין">' + opts.map(function (o) { return '<button type="button" data-st="' + o[0] + '" aria-pressed="' + (o[0] === st) + '">' + o[1] + "</button>"; }).join("") + "</div>" +
+      '<label for="cEdT">פרטים</label><input class="field" id="cEdT" placeholder="למשל: 4 דירות גן, 2 פנטהאוז, קוד בכניסה" value="' + esc(r.note || "") + '">' +
+      '<div class="cbtns"><button class="btn out" id="cEdX" type="button">ביטול</button><button class="btn" id="cEdS" type="button">שמירה</button></div>');
+    var pick = st;
+    $("view").querySelectorAll("[data-st]").forEach(function (x) { x.onclick = function () { pick = x.dataset.st; $("view").querySelectorAll("[data-st]").forEach(function (y) { y.setAttribute("aria-pressed", y === x); }); }; });
+    $("cEdM").onclick = function () { $("cEdN").value = Math.max(0, (+$("cEdN").value || 0) - 1); };
+    $("cEdP").onclick = function () { $("cEdN").value = (+$("cEdN").value || 0) + 1; };
+    $("cEdX").onclick = bldEditCard;
+    $("cEdS").onclick = function () {
+      var v = { id: b.id, flats: Math.max(0, Math.min(2000, parseInt($("cEdN").value, 10) || 0)), status: pick, note: $("cEdT").value.trim() || null, updated_by: me ? me.id : null, updated_at: new Date().toISOString() };
+      this.disabled = true;
+      sb.from("fl_buildings").upsert(v).then(function (res) {
+        if (res.error) { toast("לא נשמר: " + (/relation|does not exist|schema cache/.test(res.error.message || "") ? "טבלת הבניינים עוד לא הופעלה בשרת" : res.error.message)); bldEdit(b); return; }
+        bldReg[b.id] = v; if (lockOf(b) && isSel(b.id)) { var k = draw.sel.findIndex(function (x) { return x.id === b.id; }); draw.sel.splice(k, 1); }
+        if (bldShapes[b.id]) bldShapes[b.id].setStyle(styleFor(b));
+        toast("הבניין עודכן"); bldEditCard();
+      });
+    };
   }
   // the controls on top of the map (customer, step 1)
-  $("ctBack").onclick = function () { cSaveSel(); cStart(); };
-  $("ctAdd").onclick = function () { setPaint(true, false); cSegSync(); };
-  $("ctDel").onclick = function () { setPaint(true, true); cSegSync(); };
-  $("ctPan").onclick = function () { setPaint(false); cSegSync(); };
+  $("ctBack").onclick = function () { if (cst.editB) { cst.editB = false; custMapCard(); return; } if (cst.adding) { cAddDone(false); return; } cSaveSel(); cStart(); };
+  $("ctEdit").onclick = function () { cMenu(false); if (!draw || !mk.admin) return; cst.editB = true; bldEditCard(); };
   $("ctUndo").onclick = cUndo;
   $("ctLoc").onclick = function () { geo(function (c) { map.setView(c, 17); }); };
   $("ctGot").onclick = function () { show($("ctCoach"), false); try { localStorage.setItem("fl_coach", "1"); } catch (e) {} };
   $("ctAll").onclick = function () {
     if (!draw) return; if (map.getZoom() < 16) { toast("מגדילים קודם את המפה"); return; }
-    var cc = cDraft(), bb = map.getBounds(), add = pool().filter(function (b) { return !b.manual && flatsOf(b) > 0 && !isSel(b.id) && !cTaken(cc, b.id, cst.area) && bb.contains(centroid(b.poly)); });
+    var cc = cDraft(), bb = map.getBounds(), add = pool().filter(function (b) { return !b.manual && !lockOf(b) && flatsOf(b) > 0 && !isSel(b.id) && !cTaken(cc, b.id, cst.area) && bb.contains(centroid(b.poly)); });
     if (!add.length) { toast("כל בנייני המגורים במסך כבר מסומנים"); return; }
     cSnap(); add.forEach(function (b) { toggleBld(b, true); }); toast("נוספו " + add.length + " בניינים");
   };
@@ -3423,7 +3486,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   // newer version published? reload once, so a phone never keeps running an old copy
   (function () {
-    var BUILD = "1796582122";
+    var BUILD = "1796584932";
     try {
       fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
         var m = t.match(/var BUILD = "(\d+)"/);
@@ -3465,7 +3528,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       if (draftK) dataReady.then(function () { cResume(draftK[1]); }); else cHome();
     });
   }
-  window.__flyerops = { db: function () { return db; }, totals: campaignTotals, map: map, shapes: function () { return Object.keys(bldShapes).length; }, sel: function () { return draw ? draw.sel.length : -1; }, st: function () { return draw ? { paint: draw.paint, erase: draw.erase, add: draw.addMissing, downs: Object.keys(downs).length } : null; } }; // for testing
+  window.__flyerops = { db: function () { return db; }, totals: campaignTotals, map: map, shapes: function () { return Object.keys(bldShapes).length; }, sel: function () { return draw ? draw.sel.length : -1; }, blds: function () { var r = mc.getBoundingClientRect(), bb = map.getBounds(); return Object.keys(bldShapes).map(function (id) { var b = bldAll[id]; if (!b) return null; var c = centroid(b.poly); if (!bb.contains(c)) return null; var p = map.latLngToContainerPoint(c), inner = bldsNear(c, 0)[0]; return { id: id, x: r.left + p.x, y: r.top + p.y, sel: isSel(id), lock: lockOf(b), flats: flatsOf(b), hit: !!inner && inner.id === id, a: areaM2(b.poly) }; }).filter(Boolean); }, cst: function () { return cst; }, st: function () { return draw ? { paint: draw.paint, erase: draw.erase, add: draw.addMissing, downs: Object.keys(downs).length } : null; } }; // for testing
 })();
 </script>
 </body>
