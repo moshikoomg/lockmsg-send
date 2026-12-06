@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
 <meta name="theme-color" content="#141B2E">
 <title>Pinaflyer · הפצת פליירים ממוקדת</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg viewBox='0 0 64 64' aria-hidden='true'%3E%3Crect width='64' height='64' rx='15' fill='%23141B2E'/%3E%3Cpath d='M32 52 C32 52 15 36 15 25 a17 17 0 0 1 34 0 c0 11-17 27-17 27z' fill='%23E3262B'/%3E%3Cpath d='M23 17 l9 3 9-3 v15 l-9 3-9-3z' fill='%23fff'/%3E%3Cpath d='M32 20v15' stroke='%23C9CED9' stroke-width='1.4'/%3E%3Crect x='25' y='21' width='5' height='4' fill='%23E3262B'/%3E%3Cpath d='M25 28h5M25 30.5h4M34 22h5M34 25h5M34 28h4' stroke='%23B9BFCC' stroke-width='1.2'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="64x64" href="icon-64.png">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -836,6 +837,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .ctot b { display: block; font-size: 19px; font-weight: 800; } .ctot span { font-size: 13px; color: var(--muted); }
   .cprice { text-align: left; } .cprice b { font-size: 20px; } .cprice span { display: block; font-size: 12px; color: var(--muted); }
   body.cmap .toast { bottom: auto; top: 84px; } /* on the map the card sits at the bottom: messages go up top */
+  .chero { display: block; width: 100%; max-width: 300px; height: auto; margin: 6px auto -6px; mix-blend-mode: multiply; }
+  .chero.small { max-width: 190px; margin: 0 auto 4px; }
   .cbrand { display: flex; align-items: center; gap: 10px; }
   .cbrand svg { flex: 0 0 auto; border-radius: 11px; }
   .wm { font-weight: 800; font-size: 24px; letter-spacing: -0.5px; color: var(--brand); direction: ltr; line-height: 1; }
@@ -2068,7 +2071,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<div class="acts"><button class="link" data-a="edit" data-id="' + p.id + '">עריכה</button><button class="link" data-a="dup" data-id="' + p.id + '">שכפול</button>' +
         '<button class="link" data-a="run" data-id="' + p.id + '">ביצוע</button><button class="link bad" data-a="del" data-id="' + p.id + '">מחיקה</button></div></div>';
     });
-    var bt = new Date(+"1796594253" * 1000 || Date.now());
+    var bt = new Date(+"1796596126" * 1000 || Date.now());
     if (T.pts.length) {
       h += '<div class="summary">' +
         line("סך פליירים", T.qty.toLocaleString("he-IL")) + line("נקודות הפצה", T.pts.length) +
@@ -2961,6 +2964,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     ui.view = "cust"; // so a background refresh of the account screen never pops up over the customer flow
     var s = $("sheet"); s.classList.remove("mini", "tall", "cslim"); s.classList.toggle("cpage", mode === "page"); s.classList.toggle("ccard", mode === "card" || mode === "slim"); if (mode === "slim") s.classList.add("cslim");
     var v = $("view"); v.classList.remove("cin-anim"); setView(html); void v.offsetWidth; v.classList.add("cin-anim"); s.scrollTop = 0;
+    clearTimeout(cPage.t); cPage.t = setTimeout(function () { v.classList.remove("cin-anim"); }, 450); // drop the finished animation (it left a rendering seam)
   }
   function cHead(title, sub, back, step) {
     return '<div class="chead">' + (back ? '<button class="cico" id="cBack" type="button" aria-label="חזרה">' + IC.back + "</button>" : "") +
@@ -2988,7 +2992,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
     inp.oninput = function () {
       var rs = findStreets(inp.value);
       box.innerHTML = rs.map(function (s, i) { return '<button type="button" data-i="' + i + '">' + esc(s.name) + '<small> · ' + s.n + " בניינים</small></button>"; }).join("");
-      show(box, rs.length > 0);
+      var q = inp.value.trim();
+      if (!rs.length && q.length >= 2) box.innerHTML = '<div class="sub" style="padding:10px 12px;margin:0">לא מצאנו רחוב בשם הזה באילת. נסו חלק מהשם, או פתחו את המפה בלי כתובת.</div>';
+      show(box, rs.length > 0 || q.length >= 2);
       box.querySelectorAll("[data-i]").forEach(function (b) { b.onclick = function () { var s = rs[+b.dataset.i]; inp.value = s.name; show(box, false); inp.blur(); pick(s); }; });
     };
   }
@@ -2996,14 +3002,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function nearRes(c, r) { return gridAround(c, r).filter(function (b) { return flatsOf(b) > 0 && dist(centroid(b.poly), c) <= r; }); }
 
   /* ---------- home ---------- */
-  var LOGO_SVG = '<svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#141B2E"/><path d="M32 52 C32 52 15 36 15 25 a17 17 0 0 1 34 0 c0 11-17 27-17 27z" fill="#E3262B"/><path d="M23 17 l9 3 9-3 v15 l-9 3-9-3z" fill="#fff"/><path d="M32 20v15" stroke="#C9CED9" stroke-width="1.4"/><rect x="25" y="21" width="5" height="4" fill="#E3262B"/><path d="M25 28h5M25 30.5h4M34 22h5M34 25h5M34 28h4" stroke="#B9BFCC" stroke-width="1.2"/></svg>';
+  var LOGO_SVG = '<img src="icon-180.png" width="44" height="44" alt="" style="border-radius:12px;box-shadow:0 1px 4px rgba(20,27,46,.18)">';
   function cHome() {
     clearDraw(); custTop(false); pointLayer.clearLayers();
     cst = { step: "home" };
     var c = cDraft(false), nb = cAreas(c).reduce(function (s, p) { return s + p.buildings.length; }, 0);
-    var h = '<div class="row" style="align-items:center"><div class="grow cbrand">' + LOGO_SVG + '<div><span class="wm" aria-label="Pinaflyer">P<span class="wi">ı</span>naflyer</span><small>הפצת פליירים ממוקדת</small></div></div>' +
+    var h = '<div class="row" style="align-items:center"><div class="grow cbrand">' + LOGO_SVG + '<div><span class="wm" role="img" aria-label="Pinaflyer">P<span class="wi">ı</span>naflyer</span><small>הפצת פליירים ממוקדת</small></div></div>' +
       '<button class="cico" id="cAcct" type="button" aria-label="החשבון שלי">' + IC.user + "</button></div>" +
-      '<h1 class="ch1" style="margin-top:18px">איפה נחלק את הפלייר שלך?</h1>' +
+      '<img class="chero" src="hero.jpg" width="660" height="502" alt="">' +
+      '<h1 class="ch1" style="margin-top:8px">איפה נחלק את הפלייר שלך?</h1>' +
       '<button class="cpromo" id="cGo" type="button"><b>כל הבניינים בעיר כבר על המפה</b><span>מסמנים באצבע או בעכבר ורואים מחיר מיד. ההדפסה, האיסוף והחלוקה עלינו.</span><i>מתחילים</i></button>' +
       (nb ? '<button class="crow" id="cCont" type="button"><span class="cdot">' + nb + '</span><span class="grow"><b>להמשיך מאיפה שעצרת</b><br><small>' + nb + " בניינים כבר סומנו</small></span>" + IC.fwd + "</button>" : "") +
       '<h3>איך זה עובד</h3><div class="c3"><div style="background:#FFF0F0"><i>1</i>בוחרים בניינים</div><div style="background:#EEF1F8"><i>2</i>מעלים פלייר</div><div style="background:#F0F2F6"><i>3</i>משלמים ועוקבים</div></div>' +
@@ -3419,7 +3426,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       var o = r.data || {}, pub = mk.pub || {}, url = orderLink(code), c = db.campaigns.find(function (x) { return x.lastOrder === code; }) || {};
       var row = function (lbl, val) { return '<div class="cpaybox"><div class="grow"><small>' + lbl + '</small><br><b dir="ltr" style="display:block;text-align:right">' + esc(val) + '</b></div><button class="btn small out" type="button" data-copy="' + esc(val) + '">העתקה</button></div>'; };
       var showBit = pub.payBit && c.payMethod !== "bank", showBank = pub.payBank && (c.payMethod === "bank" || !pub.payBit);
-      var h = '<div style="text-align:center"><div class="cbig">' + IC.ok + '</div><h1 class="ch1" style="margin:0">ההזמנה התקבלה</h1><p class="sub">מספר הזמנה <b dir="ltr">' + esc(code) + "</b></p></div>" +
+      var h = '<div style="text-align:center"><img class="chero small" src="hero.jpg" width="660" height="502" alt=""><h1 class="ch1" style="margin:0">✓ ההזמנה התקבלה</h1><p class="sub">מספר הזמנה <b dir="ltr">' + esc(code) + "</b></p></div>" +
         '<div class="csec"><div class="row"><h3 class="grow" style="margin:0">' + (o.payment_status === "paid" ? "התשלום התקבל" : "נשאר לשלם") + '</h3><b class="cbigp">' + money(o.price_total) + "</b></div>" +
         (o.payment_status === "paid" ? "" : (showBit ? row("ביט", pub.payBit) : "") + (showBank ? row("העברה בנקאית", pub.payBank) : "") + (!pub.payBit && !pub.payBank ? '<p class="sub">פרטי התשלום יישלחו אליך בהודעה.</p>' : "") +
           (o.customer_paid_at ? '<div class="infobox">תודה! סימנת ששילמת. נאשר את התשלום בהקדם.</div>' : '<button class="btn okc" id="cPaid" type="button">שילמתי</button>') +
@@ -3497,7 +3504,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   // newer version published? reload once, so a phone never keeps running an old copy
   (function () {
-    var BUILD = "1796594253";
+    var BUILD = "1796596126";
     try {
       fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
         var m = t.match(/var BUILD = "(\d+)"/);
