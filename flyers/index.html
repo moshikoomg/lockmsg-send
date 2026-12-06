@@ -798,7 +798,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   </div>
   <div class="tools hidden" id="drawTools">
     <button class="pill" id="tBld" type="button" aria-pressed="true">🏢 בניינים</button>
-    <button class="pill" id="tPaint" type="button" aria-pressed="false">✍️ קשקוש</button>
+    <button class="pill" id="tPaint" type="button" aria-pressed="false">✍️ סימון</button>
+    <button class="pill" id="tErase" type="button" aria-pressed="false">➖ מחיקה</button>
     <button class="pill" id="tPoly" type="button" aria-pressed="false">✏️ בניין חסר</button>
   </div>
   <div class="hint hidden" id="hint"></div>
@@ -847,6 +848,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
     flatsPerBuilding: 8,    // drawn areas: flats per building when the map has no count (shown as an estimate)
     flatM2: 90,             // picked buildings without a flats count: footprint × floors ÷ this (estimate)
     defaultLevels: 4,       // floors when the map doesn't say
+    clusterGapM: 150,       // buildings farther apart than this form a separate cluster
+    clusterFee: 15,         // ₪ for every extra cluster (getting there)
+    driveKmh: 25,           // moving between clusters
     print: {                // ₪ per unit
       A6: { one: 0.18, two: 0.26 }, A5: { one: 0.25, two: 0.35 }, DL: { one: 0.3, two: 0.4 }, A4: { one: 0.45, two: 0.6 }
     },
@@ -978,12 +982,40 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var S = db.settings, size = (S.print[spec.size] || S.print.A5), base = spec.sides === "two" ? size.two : size.one;
     return (+base || 0) + (+S.paper[spec.paper] || 0);
   }
+  /* Clusters: picked buildings that are far apart are split into groups. Walking inside a group is part of
+     the work; getting from group to group is paid separately (distance + a fee per extra group), so a courier
+     is never sent across town for free. */
+  function nnPath(cs) { var left = cs.slice(1), cur = cs[0], m = 0; while (left.length) { var bi = 0, bd = Infinity; left.forEach(function (c, i) { var d = dist(cur, c); if (d < bd) { bd = d; bi = i; } }); m += bd; cur = left.splice(bi, 1)[0]; } return m; }
+  function clusterize(bs) {
+    var gap = +db.settings.clusterGapM || 150, cs = bs.map(function (b) { return centroid(b.poly); }), grp = bs.map(function (_, i) { return i; });
+    function root(i) { while (grp[i] !== i) i = grp[i] = grp[grp[i]]; return i; }
+    for (var i = 0; i < bs.length; i++) for (var j = i + 1; j < bs.length; j++) if (dist(cs[i], cs[j]) <= gap) grp[root(i)] = root(j);
+    var by = {}; bs.forEach(function (b, i) { var r = root(i); (by[r] = by[r] || { items: [], cs: [] }).items.push(b); by[r].cs.push(cs[i]); });
+    return Object.keys(by).map(function (k) { var g = by[k]; g.c = centroid(g.cs); return g; });
+  }
+  function geoOf(p) {
+    if (!p.buildings || !p.buildings.length) return null;
+    var cl = clusterize(p.buildings), walk = 0;
+    cl.forEach(function (g) { walk += g.cs.length > 1 ? nnPath(g.cs) : 0; });
+    return { clusters: cl, n: cl.length, walkKm: walk / 1000, gapKm: cl.length > 1 ? nnPath(cl.map(function (g) { return g.c; })) / 1000 : 0 };
+  }
+  function streetsOf(bs) {
+    var by = {};
+    bs.forEach(function (b) { var k = b.street || "ללא שם רחוב"; (by[k] = by[k] || { name: k, n: 0, flats: 0 }); by[k].n++; by[k].flats += flatsOf(b); });
+    return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (a.name === "ללא שם רחוב") - (b.name === "ללא שם רחוב") || b.flats - a.flats; });
+  }
+  function streetTable(rows) {
+    return '<table><tr><th>רחוב</th><th>בניינים</th><th>תיבות</th></tr>' + rows.map(function (r) { return "<tr><td>" + esc(r.name) + "</td><td>" + r.n + "</td><td>~" + r.flats + "</td></tr>"; }).join("") + "</table>";
+  }
   function pointHours(p) {
-    var S = db.settings, byDrops = (p.qty || 0) / Math.max(1, S.dropsPerHour), byWalk = (p.info && p.info.ok ? p.info.streetKm : 0) / Math.max(0.5, S.walkKmh);
+    var S = db.settings, g = geoOf(p);
+    if (g) return (p.qty || 0) / Math.max(1, S.dropsPerHour) + g.walkKm / Math.max(0.5, S.walkKmh) + g.gapKm / Math.max(5, +S.driveKmh || 25);
+    var byDrops = (p.qty || 0) / Math.max(1, S.dropsPerHour), byWalk = (p.info && p.info.ok ? p.info.streetKm : 0) / Math.max(0.5, S.walkKmh);
     return Math.max(byDrops, byWalk);
   }
   function pointCost(p) {
-    var S = db.settings, print = (p.qty || 0) * unitPrint(p.spec || {}), hours = pointHours(p), labor = hours * S.hourly, travel = +S.travelPerPoint || 0;
+    var S = db.settings, print = (p.qty || 0) * unitPrint(p.spec || {}), hours = pointHours(p), labor = hours * S.hourly, travel = +S.travelPerPoint || 0, g = geoOf(p);
+    if (g && g.n > 1) travel += (g.n - 1) * (+S.clusterFee || 0) + g.gapKm * (+S.travelPerKm || 0);
     return { print: print, hours: hours, labor: labor, travel: travel, cost: print + labor + travel };
   }
   // Suggested order: nearest next point (saves walking and driving); returns ids and km between points.
@@ -1037,8 +1069,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function setMode(m, first) {
     var d = draw; if (!d) return;
     d.mode = m; setPaint(m === "bld");
-    $("tBld").setAttribute("aria-pressed", true); $("tPoly").setAttribute("aria-pressed", false); d.addMissing = false;
-    show($("tPoly"), m === "bld"); // old hand-drawn areas still open in drawing mode for editing
+    $("tBld").setAttribute("aria-pressed", true); $("tPoly").setAttribute("aria-pressed", false); d.addMissing = false; d.erase = false;
+    show($("tPoly"), m === "bld"); show($("tErase"), m === "bld"); show($("tBld"), m !== "bld"); // old hand-drawn areas still open in drawing mode for editing
     show($("tPaint"), m === "bld");
     // hide the other mode's handles, keep its work in memory
     d.marks.concat(d.mids).forEach(function (x) { map.removeLayer(x); }); d.marks = []; d.mids = [];
@@ -1058,7 +1090,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         !T.n && draw.err ? "לא נטענו בניינים (" + draw.err + ") – מנסה שוב לבד…" :
         !T.n && draw.found === 0 && !Object.keys(bldAll).length ? "לא נמצאו בניינים במפה באזור הזה" :
         T.n ? T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות דואר" + (T.est ? " (אומדן)" : "") + (draw.loading ? " · טוען בניינים…" : draw.err ? " · " + draw.err + ", מנסה שוב" : "")
-            : draw.paint ? "מקשקשים על הבניינים · שתי אצבעות מזיזות את המפה" : draw.loading ? "טוען בניינים…" : draw.failed ? "שרת המפה עמוס – מנסה שוב לבד…" : "נוגעים בבניין כדי לסמן או לבטל");
+            : draw.erase ? "מעבירים אצבע על בניינים כדי להסיר אותם" : draw.paint ? "מעבירים אצבע או מקיפים בניינים · שתי אצבעות מזיזות את המפה" : draw.loading ? "טוען בניינים…" : draw.failed ? "שרת המפה עמוס – מנסה שוב לבד…" : "נוגעים בבניין כדי לסמן או לבטל");
       if (draw.active && T.n && !draw.loading) hint(T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות · גוררים פינות להתאמה לבניין");
       show($("ptTools"), true);
       $("ptClose").disabled = !T.n; $("ptClose").style.opacity = T.n ? 1 : .45;
@@ -1403,9 +1435,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
      only the buildings it passes over (thick brush) or encircles get selected. Two fingers move/zoom the map.
      A stroke that starts on a selected building unselects instead. A tap still toggles one building,
      and a tap on an empty, already-loaded spot adds a manual building. */
-  function setPaint(on) {
-    if (draw) draw.paint = !!on;
-    $("tPaint").setAttribute("aria-pressed", !!on);
+  function setPaint(on, erase) {
+    if (draw) { draw.paint = !!on; draw.erase = !!(on && erase); }
+    $("tPaint").setAttribute("aria-pressed", !!on && !erase);
+    $("tErase").setAttribute("aria-pressed", !!(on && erase));
     if (on) map.dragging.disable(); else map.dragging.enable();
     // the phone browser must not treat a one-finger drag as page scrolling (it would cancel the stroke)
     map.getContainer().style.touchAction = on ? "none" : "";
@@ -1443,8 +1476,16 @@ svg.leaflet-image-layer.leaflet-interactive path {
   var stroke = null, BRUSH_PX = 3;
   function evLL(e) { var r = mc.getBoundingClientRect(), ll = map.containerPointToLatLng([e.clientX - r.left, e.clientY - r.top]); return { ll: [ll.lat, ll.lng], px: [e.clientX, e.clientY] }; }
   function apply(b) {
-    if (stroke.action == null) stroke.action = isSel(b.id) ? "off" : "on";
+    stroke.action = draw.erase ? "off" : "on"; // a stroke or a loop never undoes the other kind
     if ((stroke.action === "on") !== isSel(b.id)) { toggleBld(b, true); stroke.changed.push(b); }
+  }
+  // does the path enclose an area? (a rough circle counts even if it doesn't quite close — we close it for you)
+  function loopish(pts) {
+    if (pts.length < 8) return false;
+    var a = 0, per = 0, n = pts.length;
+    for (var i = 0; i < n; i++) { var p = pts[i].px, q = pts[(i + 1) % n].px; a += p[0] * q[1] - q[0] * p[1]; per += Math.hypot(q[0] - p[0], q[1] - p[1]); }
+    a = Math.abs(a) / 2;
+    return a > 2500 && 4 * Math.PI * a / (per * per) > 0.18;
   }
   function paintAt(e) {
     var p = evLL(e), last = stroke.pts[stroke.pts.length - 1];
@@ -1452,7 +1493,13 @@ svg.leaflet-image-layer.leaflet-interactive path {
     stroke.pts.push(p);
     if (!stroke.moved && Math.abs(p.px[0] - stroke.pts[0].px[0]) + Math.abs(p.px[1] - stroke.pts[0].px[1]) > 10) stroke.moved = true;
     if (stroke.line) stroke.line.addLatLng(p.ll);
-    else if (stroke.moved) stroke.line = L.polyline(stroke.pts.map(function (q) { return q.ll; }), { color: stroke.action === "off" ? "#C2412D" : "#E08A00", weight: BRUSH_PX * 2, opacity: 0.35, lineCap: "round", lineJoin: "round", interactive: false }).addTo(map);
+    else if (stroke.moved) stroke.line = L.polyline(stroke.pts.map(function (q) { return q.ll; }), { color: draw.erase ? "#C2412D" : "#E08A00", weight: 6, opacity: 0.7, lineCap: "round", lineJoin: "round", interactive: false }).addTo(map);
+    // dashed line back to the start: shows the area that will be taken when you lift the finger
+    if (stroke.moved && stroke.pts.length % 3 === 0) {
+      var lp = loopish(stroke.pts), seg = lp ? [p.ll, stroke.pts[0].ll] : [];
+      if (!stroke.close) stroke.close = L.polyline(seg, { color: draw.erase ? "#C2412D" : "#E08A00", weight: 3, dashArray: "6 8", interactive: false }).addTo(map); else stroke.close.setLatLngs(seg);
+      if (stroke.line) stroke.line.setStyle({ fillOpacity: 0 });
+    }
     // check the whole path between finger samples (a fast swipe skips pixels), with just a touch of tolerance
     var r = stroke.moved ? BRUSH_PX * mpp() : 0, steps = last ? Math.max(1, Math.ceil(Math.hypot(p.px[0] - last.px[0], p.px[1] - last.px[1]) / 4)) : 1;
     for (var k = 1; k <= steps; k++) {
@@ -1463,15 +1510,18 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function endStroke(cancel) {
     var st = stroke; stroke = null; if (!st) return;
     if (st.line) map.removeLayer(st.line);
+    if (st.close) map.removeLayer(st.close);
     if (cancel) { st.changed.forEach(function (b) { toggleBld(b, true); }); return; }
     if (!st.moved) {
+      // a tap: in ✍️ סימון a tap on a selected building unselects it (quick fix for one building)
+      if (st.b0 && st.was && !draw.erase) { toggleBld(st.b0, true); return; }
       if (!st.changed.length) hint(cellLoaded(st.pts[0].ll) ? "אין כאן בניין במפה · בניין שחסר במפה: ״✏️ בניין חסר״" : "הבניינים כאן עוד נטענים – רגע ונוגעים שוב");
       return;
     }
     // a scribble that comes back near its start encircles an area: take every building inside it too
     var a = st.pts[0].px, z = st.pts[st.pts.length - 1].px, xs = st.pts.map(function (q) { return q.px[0]; }), ys = st.pts.map(function (q) { return q.px[1]; });
     var diag = Math.hypot(Math.max.apply(null, xs) - Math.min.apply(null, xs), Math.max.apply(null, ys) - Math.min.apply(null, ys));
-    if (st.pts.length > 8 && diag > 80 && Math.hypot(a[0] - z[0], a[1] - z[1]) < Math.max(70, diag * 0.35)) {
+    if (diag > 60 && (loopish(st.pts) || Math.hypot(a[0] - z[0], a[1] - z[1]) < Math.max(70, diag * 0.35))) {
       var ring = st.pts.map(function (q) { return q.ll; });
       pool().forEach(function (b) { if (inside(centroid(b.poly), ring)) { stroke = st; apply(b); stroke = null; } });
     }
@@ -1483,13 +1533,16 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!draw || !draw.paint || draw.mode !== "bld" || draw.addMissing || !e.isPrimary) return;
     if (e.target.closest && e.target.closest(".leaflet-marker-icon")) return; // corner handles of a manual building
     stroke = { id: e.pointerId, action: null, pts: [], changed: [], moved: false, line: null };
+    var b0 = bldAt(L.latLng(evLL(e).ll)); stroke.b0 = b0; stroke.was = b0 ? isSel(b0.id) : false;
     paintAt(e);
   });
   mc.addEventListener("pointermove", function (e) { if (stroke && e.pointerId === stroke.id) paintAt(e); });
   ["pointerup", "pointercancel"].forEach(function (t) {
     window.addEventListener(t, function (e) { delete downs[e.pointerId]; if (stroke && e.pointerId === stroke.id) endStroke(t === "pointercancel"); });
   });
-  $("tPaint").onclick = function () { setPaint(!(draw && draw.paint)); };
+  // ✍️ סימון: strokes only ADD.  ➖ מחיקה: strokes only REMOVE.  Both off: one finger moves the map.
+  $("tPaint").onclick = function () { if (!draw) return; setPaint(!(draw.paint && !draw.erase), false); };
+  $("tErase").onclick = function () { if (!draw) return; setPaint(!draw.erase, !draw.erase); };
   function enterBld() {
     bldLayer.clearLayers(); bldShapes = {};
     if (map.getZoom() < 16) map.setView(visibleCenter(), 17, { animate: false });
@@ -1522,8 +1575,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     while (left.length) { var bi = 0, bd = Infinity; left.forEach(function (c, i) { var d = dist(cur, c); if (d < bd) { bd = d; bi = i; } }); m += bd; cur = left.splice(bi, 1)[0]; }
     var st = {}; sel.forEach(function (b) { if (b.street) st[b.street] = (st[b.street] || 0) + 1; });
     var streets = Object.keys(st).sort(function (a, b) { return st[b] - st[a]; }), T = selTotals(sel);
-    var info = { ok: true, streetKm: m / 1000, streets: streets, buildings: sel.length, flats: sel.filter(function (b) { return !b.est && !b.manual; }).reduce(function (s, b) { return s + b.flats; }, 0),
-                 flatsKnown: sel.filter(function (b) { return !b.est && !b.manual; }).length, flatsTotal: T.flats, picked: true };
+    var info = makeInfo(sel);
     finishArea(hull([].concat.apply([], sel.map(function (b) { return b.poly; }))), null, sel, info);
   }
 
@@ -1541,6 +1593,33 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var basis = missing === 0 ? "לפי נתוני דירות במפה" : "אומדן: " + info.buildings + " בניינים" + (info.flatsKnown ? " (" + info.flatsKnown + " עם נתון)" : "") + " × " + S.flatsPerBuilding + " דירות";
     return { full: Math.max(50, Math.round(full / 50) * 50), basis: basis };
   }
+  function clusterBox(p) {
+    var g = geoOf(p); if (!g || g.n < 2) return "";
+    var extra = (g.n - 1) * (+db.settings.clusterFee || 0) + g.gapKm * (+db.settings.travelPerKm || 0) + g.gapKm / Math.max(5, +db.settings.driveKmh || 25) * db.settings.hourly;
+    return '<div class="infobox">הבניינים מתחלקים ל-<b>' + g.n + " מקבצים</b> רחוקים, " + g.gapKm.toFixed(1) + " ק״מ ביניהם. המעבר ביניהם נוסף למחיר (~" + money(extra) + ').' +
+      '<br><button class="link" type="button" data-split="' + p.id + '">✂️ לפצל ל-' + g.n + " נקודות הפצה נפרדות</button></div>";
+  }
+  function makeInfo(sel) {
+    var st = {}; sel.forEach(function (b) { if (b.street) st[b.street] = (st[b.street] || 0) + 1; });
+    var known = sel.filter(function (b) { return !b.est && !b.manual; });
+    return { ok: true, streetKm: nnPath(sel.map(function (b) { return centroid(b.poly); })) / 1000, streets: Object.keys(st).sort(function (a, b) { return st[b] - st[a]; }), buildings: sel.length,
+             flats: known.reduce(function (s, b) { return s + b.flats; }, 0), flatsKnown: known.length, flatsTotal: selTotals(sel).flats, picked: true };
+  }
+  function splitPoint(id) {
+    var p = db.points.find(function (x) { return x.id === id; }), g = geoOf(p); if (!g || g.n < 2) return;
+    var total = selTotals(p.buildings).flats || 1, base = pointsOf(p.campaignId).length;
+    g.clusters.forEach(function (cl, k) {
+      var q = clone(p); q.id = uid(); q.buildings = cl.items.map(function (b) { return clone(b); });
+      q.poly = hull([].concat.apply([], q.buildings.map(function (b) { return b.poly; }))); if (q.poly.length < 3) q.poly = q.buildings[0].poly;
+      q.info = makeInfo(q.buildings); q.name = q.info.streets[0] || (p.name ? p.name + " " + (k + 1) : "");
+      q.qty = Math.max(10, Math.round((p.qty || 0) * selTotals(q.buildings).flats / total / 10) * 10); q.order = base + k;
+      db.points.push(q);
+    });
+    db.points = db.points.filter(function (x) { return x.id !== id; });
+    pointsOf(p.campaignId).forEach(function (x, k) { x.order = k; });
+    save("פוצל למקבצים"); renderPoints(true); renderCampaign(); toast("פוצל ל-" + g.n + " נקודות");
+  }
+  document.addEventListener("click", function (e) { var t = e.target.closest && e.target.closest("[data-split]"); if (t) splitPoint(t.dataset.split); });
   function stepQty(id) {
     var p = db.points.find(function (x) { return x.id === id; }); if (!p) return;
     ui = { view: "qty", id: id };
@@ -1552,8 +1631,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!p.info) h += '<p class="sub">סופר בניינים באזור…</p>';
     else if (p.info.ok && p.info.buildings) h += '<p class="sub">' + esc(p.name || "") + " · " + p.info.buildings + " בניינים · צפיפות " + densityLabel(p.info, p.poly) + '</p><p class="est">' + esc(sp.basis) + "</p>";
     else h += '<p class="sub">אין נתוני בניינים לאזור הזה. בוחרים כמות לפי ההיכרות שלך.</p>';
+    h += clusterBox(p);
     h += '<div class="spec">' + opts.map(function (o) {
-      var q = { qty: o[1], spec: p.spec, info: p.info }, pc = pointCost(q);
+      var q = { qty: o[1], spec: p.spec, info: p.info, buildings: p.buildings }, pc = pointCost(q);
       return '<button type="button" class="opt" data-q="' + o[1] + '"><b>' + o[1].toLocaleString("he-IL") + '</b><span>' + o[0] + '</span><small>' + pc.hours.toFixed(1) + " ש׳ · " + money(pc.cost * (1 + S.marginPct / 100)) + "</small></button>";
     }).join("") + "</div>";
     var max = Math.max(opts[2][1] * 1.5, 500);
@@ -1604,13 +1684,19 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var pts = pointsOf(c.id), all = [];
     pts.forEach(function (p, i) {
       var doneCol = p.status === "done" ? { color: "#1E9E5A", fillColor: "#1E9E5A" } : {};
-      var shape = L.polygon(p.poly, Object.assign({}, zoneStyle, doneCol, p.buildings ? { weight: 2, dashArray: "6 6", fillOpacity: 0.06 } : {})).addTo(pointLayer);
-      shape.on("click", function () { if (!draw) editPoint(p.id); });
+      var g = geoOf(p);
+      if (g) g.clusters.forEach(function (cl) {
+        if (cl.items.length < 2) return;
+        L.polygon(hull([].concat.apply([], cl.items.map(function (b) { return b.poly; }))), Object.assign({}, zoneStyle, doneCol, { weight: 2, dashArray: "6 6", fillOpacity: 0.06 })).addTo(pointLayer).on("click", function () { if (!draw) editPoint(p.id); });
+      });
+      else L.polygon(p.poly, Object.assign({}, zoneStyle, doneCol)).addTo(pointLayer).on("click", function () { if (!draw) editPoint(p.id); });
       (p.buildings || []).forEach(function (b) {
         L.polygon(b.poly, Object.assign({}, bldStyleSel, doneCol, { weight: 1 })).addTo(pointLayer).on("click", function () { if (!draw) editPoint(p.id); });
       });
       var cls = "plabel" + (p.status === "done" ? " done" : p.status === "running" ? " run" : "");
-      L.marker(centroid(p.poly), { icon: L.divIcon({ className: "", html: '<div class="' + cls + '">' + (i + 1) + "</div>", iconSize: [28, 28] }), interactive: false, keyboard: false }).addTo(pointLayer);
+      (g ? g.clusters.map(function (cl) { return cl.c; }) : [centroid(p.poly)]).forEach(function (c) {
+        L.marker(c, { icon: L.divIcon({ className: "", html: '<div class="' + cls + '">' + (i + 1) + "</div>", iconSize: [28, 28] }), interactive: false, keyboard: false }).addTo(pointLayer);
+      });
       all = all.concat(p.poly);
     });
     if (fit && all.length) setTimeout(function () { fitVisible(L.latLngBounds(all)); }, 40);
@@ -1641,7 +1727,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<button class="link" data-a="run" data-id="' + p.id + '">ביצוע</button><button class="link bad" data-a="del" data-id="' + p.id + '">מחיקה</button></div></div>';
     });
     h += '<button class="btn" id="addPoint" type="button">+ הוספת נקודת הפצה</button>';
-    var bt = new Date(+"1796531370" * 1000 || Date.now());
+    var bt = new Date(+"1796532588" * 1000 || Date.now());
     if (T.pts.length) {
       h += '<div class="summary">' +
         line("סך פליירים", T.qty.toLocaleString("he-IL")) + line("נקודות הפצה", T.pts.length) +
@@ -1652,6 +1738,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<div class="line total"><span>מחיר סופי</span><span>' + money(T.total) + '</span></div></div>';
       var open = plannedHoursOpen(c.id), need = T.pts.filter(function (p) { return p.status !== "done"; }).reduce(function (s, p) { return s + pointHours(p); }, 0);
       if (open + need > S.weeklyHours) h += '<div class="warnbox">קיבולת: הקמפיין דורש ' + need.toFixed(1) + " ש׳, ויש כבר " + open.toFixed(1) + " ש׳ פתוחות. זה מעל " + S.weeklyHours + " השעות השבועיות שהגדרת.</div>";
+      var allB = [].concat.apply([], T.pts.map(function (p) { return p.buildings || []; }));
+      if (allB.length) h += "<h3>סיכום לפי רחוב</h3>" + streetTable(streetsOf(allB));
+      h += '<button class="btn" id="shareBtn" type="button">📤 שליחת המפה והסיכום</button>';
       if (T.pts.length > 1) h += '<button class="btn out" id="routeBtn" type="button">🚗 מסלול חלוקה מומלץ</button>';
       h += '<button class="btn green" id="quoteBtn" type="button">שליחת הצעת מחיר בוואטסאפ</button>';
     }
@@ -1661,6 +1750,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     $("editCamp").onclick = editCampaign;
     if ($("routeBtn")) $("routeBtn").onclick = function () { openRoute(T); };
     if ($("quoteBtn")) $("quoteBtn").onclick = function () { sendQuote(c, T); };
+    if ($("shareBtn")) $("shareBtn").onclick = function () { shareMap(c, T); };
     $("view").querySelectorAll("[data-a]").forEach(function (b) {
       b.onclick = function () {
         var id = b.dataset.id, a = b.dataset.a;
@@ -1703,7 +1793,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       '<div class="stat"><b>' + info.streetKm.toFixed(1) + '</b><span>' + (p.buildings ? "ק״מ הליכה" : "ק״מ רחובות") + '</span></div>' +
       '<div class="stat"><b>' + pc.hours.toFixed(1) + '</b><span>שעות חלוקה</span><div class="est">אומדן</div></div>' +
       '<div class="stat"><b>' + money(pc.cost * (1 + S.marginPct / 100)) + '</b><span>מחיר (לפני מע״מ)</span></div></div>' +
-      (info.streets.length ? '<p class="sub">רחובות: ' + esc(info.streets.slice(0, 4).join(", ")) + "</p>" : "") +
+      (p.buildings ? clusterBox(p) + "<h3>לפי רחוב</h3>" + streetTable(streetsOf(p.buildings)) : (info.streets.length ? '<p class="sub">רחובות: ' + esc(info.streets.slice(0, 4).join(", ")) + "</p>" : "")) +
       (p.buildings ? '<h3>תיבות דואר לפי בניין</h3><p class="sub">מספר שמסומן ~ הוא אומדן. מכירים את הבניין? מתקנים כאן.</p><div class="blist">' + p.buildings.map(function (b, k) {
         return '<div class="brow"><b>' + (k + 1) + '</b><span class="grow" style="flex:1">' + esc(b.street || (b.manual ? "בניין שסומן ידנית" : "בניין")) + (isEst(b) ? ' <span class="est" style="display:inline">אומדן</span>' : "") + '</span><input class="field" inputmode="numeric" data-bi="' + k + '" value="' + flatsOf(b) + '"></div>';
       }).join("") + "</div>" : "");
@@ -1807,10 +1897,71 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var lines = ["הצעת מחיר – הפצת פליירים" + (c.client ? " ל" + c.client : ""), ""];
     T.pts.forEach(function (p, i) { var f = flyer(p.flyerId); lines.push((i + 1) + ". " + (p.name || "נקודה " + (i + 1)) + " – " + (f ? f.name + " – " : "") + p.qty + " יח׳"); });
     lines.push("", "סה״כ " + T.qty + " פליירים ב-" + T.pts.length + " נקודות", "מחיר: " + money(T.beforeVat) + " + מע״מ = " + money(T.total));
+    var allB = [].concat.apply([], T.pts.map(function (p) { return p.buildings || []; }));
+    if (allB.length) { lines.push("", "לפי רחוב:"); streetsOf(allB).forEach(function (r) { lines.push("• " + r.name + " – " + r.n + " בניינים, ~" + r.flats + " תיבות"); }); }
     var to = (c.phone || "").replace(/\D/g, "").replace(/^0/, "972");
     window.open("https://wa.me/" + to + "?text=" + encodeURIComponent(lines.join("\n")), "_blank");
   }
 
+  /* ---------- 📤 the map + summary as one image, to send for approval / submission ---------- */
+  function shareMap(c, T) {
+    var S = db.settings, W = 1080, pad = 48, all = [];
+    T.pts.forEach(function (p) { (p.buildings && p.buildings.length ? p.buildings : [{ poly: p.poly }]).forEach(function (b) { all = all.concat(b.poly); }); });
+    if (!all.length) return;
+    var la0 = Infinity, la1 = -Infinity, lo0 = Infinity, lo1 = -Infinity;
+    all.forEach(function (q) { la0 = Math.min(la0, q[0]); la1 = Math.max(la1, q[0]); lo0 = Math.min(lo0, q[1]); lo1 = Math.max(lo1, q[1]); });
+    var dla = Math.max(la1 - la0, 0.0015) * 0.12, dlo = Math.max(lo1 - lo0, 0.0015) * 0.12; la0 -= dla; la1 += dla; lo0 -= dlo; lo1 += dlo;
+    var kx = Math.cos(rad((la0 + la1) / 2)), mw = W - pad * 2, scale = mw / ((lo1 - lo0) * kx), mh = Math.min(1300, Math.max(520, (la1 - la0) * scale));
+    scale = Math.min(scale, mh / (la1 - la0));
+    var offX = pad + (mw - (lo1 - lo0) * kx * scale) / 2, top = 170;
+    function X(lo) { return offX + (lo - lo0) * kx * scale; } function Y(la) { return top + (la1 - la) * scale; }
+    var streets = streetsOf([].concat.apply([], T.pts.map(function (p) { return p.buildings || []; })));
+    var H = top + mh + 40 + 60 + 9 * 46 + (streets.length ? 70 + streets.length * 42 : 0) + 70 + T.pts.length * 42 + 60;
+    var cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    var g = cv.getContext("2d"); g.direction = "rtl";
+    g.fillStyle = "#F6F4EE"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#0F3B33"; g.fillRect(0, 0, W, 140);
+    g.fillStyle = "#fff"; g.textAlign = "right"; g.font = "800 46px Rubik, sans-serif"; g.fillText(c.name, W - pad, 72);
+    g.font = "400 28px Rubik, sans-serif"; g.fillText((c.client ? c.client + " · " : "") + "הפצת פליירים · " + new Date().toLocaleDateString("he-IL"), W - pad, 116);
+    // map
+    g.save(); g.beginPath(); g.rect(pad, top, mw, mh); g.clip();
+    g.fillStyle = "#E3E7E2"; g.fillRect(pad, top, mw, mh);
+    function path(poly) { g.beginPath(); poly.forEach(function (q, i) { var x = X(q[1]), y = Y(q[0]); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath(); }
+    var seen = {};
+    for (var a = Math.floor(la0 / GI); a <= Math.floor(la1 / GI); a++) for (var o = Math.floor(lo0 / GI); o <= Math.floor(lo1 / GI); o++)
+      (bldGrid[a + "|" + o] || []).forEach(function (b) { if (seen[b.id]) return; seen[b.id] = 1; path(b.poly); g.fillStyle = "#FFFFFF"; g.fill(); g.strokeStyle = "#B9C2BE"; g.lineWidth = 1; g.stroke(); });
+    T.pts.forEach(function (p, i) {
+      var geo = geoOf(p);
+      if (geo) {
+        geo.clusters.forEach(function (cl) { if (cl.items.length < 2) return; path(hull([].concat.apply([], cl.items.map(function (b) { return b.poly; })))); g.setLineDash([10, 10]); g.strokeStyle = "#E08A00"; g.lineWidth = 3; g.stroke(); g.setLineDash([]); });
+        p.buildings.forEach(function (b) { path(b.poly); g.fillStyle = "#FFB020"; g.fill(); g.strokeStyle = "#B86E00"; g.lineWidth = 2; g.stroke(); });
+      } else { path(p.poly); g.fillStyle = "rgba(255,176,32,.3)"; g.fill(); g.strokeStyle = "#E08A00"; g.lineWidth = 4; g.stroke(); }
+      (geo ? geo.clusters.map(function (cl) { return cl.c; }) : [centroid(p.poly)]).forEach(function (cc) {
+        var x = X(cc[1]), y = Y(cc[0]); g.beginPath(); g.arc(x, y, 22, 0, 7); g.fillStyle = "#0F3B33"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#fff"; g.stroke();
+        g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "800 24px Rubik, sans-serif"; g.fillText(String(i + 1), x, y + 8);
+      });
+    });
+    g.restore();
+    g.font = "400 18px Rubik, sans-serif"; g.fillStyle = "#5A6B66"; g.textAlign = "left"; g.fillText("© OpenStreetMap", pad, top + mh + 26);
+    // summary
+    var y = top + mh + 80; g.textAlign = "right";
+    function row(lbl, val, bold) { g.font = (bold ? "800 32px" : "400 28px") + " Rubik, sans-serif"; g.fillStyle = "#10221E"; g.textAlign = "right"; g.fillText(lbl, W - pad, y); g.textAlign = "left"; g.fillText(val, pad, y); y += 46; }
+    var nb = streets.reduce(function (s, r) { return s + r.n; }, 0);
+    row("נקודות הפצה", String(T.pts.length)); if (nb) row("בניינים", String(nb)); row("סך פליירים", T.qty.toLocaleString("he-IL"));
+    row("הדפסה", money(T.print)); row("חלוקה (" + T.hours.toFixed(1) + " ש׳)", money(T.labor)); row("נסיעות ומעברים", money(T.travel));
+    row("לפני מע״מ", money(T.beforeVat)); row("מע״מ " + S.vatPct + "%", money(T.vat)); row("מחיר סופי", money(T.total), true);
+    function head(t) { y += 24; g.font = "800 32px Rubik, sans-serif"; g.fillStyle = "#0F3B33"; g.textAlign = "right"; g.fillText(t, W - pad, y); y += 46; }
+    if (streets.length) { head("לפי רחוב"); streets.forEach(function (r) { g.font = "400 27px Rubik, sans-serif"; g.fillStyle = "#10221E"; g.textAlign = "right"; g.fillText(r.name, W - pad, y); g.textAlign = "left"; g.fillText(r.n + " בניינים · ~" + r.flats + " תיבות", pad, y); y += 42; }); }
+    head("נקודות");
+    T.pts.forEach(function (p, i) { var f = flyer(p.flyerId); g.font = "400 27px Rubik, sans-serif"; g.fillStyle = "#10221E"; g.textAlign = "right"; g.fillText((i + 1) + ". " + (p.name || "נקודה " + (i + 1)), W - pad, y); g.textAlign = "left"; g.fillText((p.qty || 0) + " יח׳" + (f ? " · " + f.name.slice(0, 18) : ""), pad, y); y += 42; });
+    cv.toBlob(function (blob) {
+      var name = (c.name || "מפה").replace(/[\\/:*?"<>|]/g, "") + ".png", file = new File([blob], name, { type: "image/png" });
+      var text = c.name + " – " + T.pts.length + " נקודות, " + T.qty + " פליירים, " + money(T.total) + " כולל מע״מ";
+      window.__lastShare = { size: blob.size, w: W, h: H }; // for testing
+      if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: c.name, text: text }).catch(function () {});
+      else { var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast("התמונה ירדה למכשיר"); }
+    }, "image/png");
+  }
   /* ---------- campaigns list ---------- */
   function renderCampaigns() {
     ui = { view: "list" };
@@ -1876,7 +2027,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var h = '<h2>הגדרות תמחור</h2><p class="sub">כל המחירים מחושבים מכאן. שינוי מעדכן מיד את כל הקמפיינים.</p><div class="setg">' +
       row("hourly", "עלות שעת עבודה (₪)") + row("dropsPerHour", "פליירים לשעה") + row("walkKmh", "קצב הליכה (קמ״ש)", 0.1) +
       row("travelPerPoint", "נסיעה לכל נקודה (₪)") + row("travelPerKm", "נסיעה לק״מ במסלול (₪)", 0.1) + row("marginPct", "רווח רצוי (%)") +
-      row("vatPct", "מע״מ (%)") + row("weeklyHours", "קיבולת שבועית (שעות)") + row("flatM2", "שטח ממוצע לדירה, מ״ר (לאומדן)") + row("defaultLevels", "קומות בבניין כשאין נתון") + row("flatsPerBuilding", "דירות לבניין באזור מצויר") + "</div>" +
+      row("vatPct", "מע״מ (%)") + row("weeklyHours", "קיבולת שבועית (שעות)") + row("flatM2", "שטח ממוצע לדירה, מ״ר (לאומדן)") + row("defaultLevels", "קומות בבניין כשאין נתון") + row("flatsPerBuilding", "דירות לבניין באזור מצויר") + row("clusterGapM", "מרחק שמפריד בין מקבצים (מ׳)") + row("clusterFee", "תוספת לכל מקבץ נוסף (₪)") + row("driveKmh", "מהירות מעבר בין מקבצים (קמ״ש)") + "</div>" +
       '<h3>הדפסה – מחיר ליחידה (₪)</h3><table><tr><th>גודל</th><th>צד אחד</th><th>דו צדדי</th></tr>' +
       Object.keys(S.print).map(function (sz) { return "<tr><td>" + sz + "</td><td><input class='field' type='number' step='0.01' data-pz='" + sz + "' data-sd='one' value='" + S.print[sz].one + "'></td><td><input class='field' type='number' step='0.01' data-pz='" + sz + "' data-sd='two' value='" + S.print[sz].two + "'></td></tr>"; }).join("") + "</table>" +
       '<h3>תוספת לפי נייר (₪ ליחידה)</h3><div class="setg">' + Object.keys(S.paper).map(function (pp) { return "<label>" + esc(pp) + "</label><input class='field' type='number' step='0.01' data-pp='" + esc(pp) + "' value='" + S.paper[pp] + "'>"; }).join("") + "</div>" +
@@ -1891,7 +2042,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   // newer version published? reload once, so a phone never keeps running an old copy
   (function () {
-    var BUILD = "1796531370";
+    var BUILD = "1796532588";
     try {
       fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
         var m = t.match(/var BUILD = "(\d+)"/);
@@ -1903,7 +2054,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   if (!camp()) { if (db.campaigns[0]) db.current = db.campaigns[0].id; }
   renderCampaign();
   renderPoints(true);
-  window.__flyerops = { db: function () { return db; }, totals: campaignTotals, map: map, shapes: function () { return Object.keys(bldShapes).length; }, sel: function () { return draw ? draw.sel.length : -1; } }; // for testing
+  window.__flyerops = { db: function () { return db; }, totals: campaignTotals, map: map, shapes: function () { return Object.keys(bldShapes).length; }, sel: function () { return draw ? draw.sel.length : -1; }, st: function () { return draw ? { paint: draw.paint, erase: draw.erase, add: draw.addMissing, downs: Object.keys(downs).length } : null; } }; // for testing
 })();
 </script>
 </body>
