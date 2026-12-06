@@ -791,7 +791,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .fmark::after { content: ""; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 8px solid #0F3B33; }
   .fq { margin-top: 3px; background: #0F3B33; color: #fff; font: 800 12px Rubik, sans-serif; padding: 1px 7px; border-radius: 8px; }
   details.more { margin-top: 4px; } details.more summary { color: var(--brand-2); font-weight: 700; font-size: 14px; padding: 6px 0; cursor: pointer; }
-  body.viewer .sheet { max-height: 60vh; } body.viewer .sheet.mini { max-height: 94px; }
+  body.viewer .sheet { max-height: 60vh; } body.viewer .sheet.mini { max-height: 94px; } body.viewer.job .sheet.mini { max-height: 156px; }
   .plabel.run { background: var(--warn); }
   :focus-visible { outline: 3px solid #2B7BFF; outline-offset: 2px; }
   .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; z-index: 900; background: var(--brand); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; }
@@ -939,7 +939,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     sb.auth.onAuthStateChange(function (ev, session) {
       var was = me && me.id; me = session ? session.user : null; acctMark();
       if (me && me.id !== was) {
-        cloudPull();
+        cloudPull().then(loadJobReport);
         if (/access_token|type=magiclink/.test(location.hash)) history.replaceState(null, "", location.pathname);
         if (ev === "SIGNED_IN") toast("מחובר: " + me.email);
       }
@@ -1813,6 +1813,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
       });
       all = all.concat(p.poly);
     });
+    // what the courier reported: his walk (blue) and the buildings marked delivered (green)
+    if (jobReport) {
+      var tr = (jobReport.trail || []).map(function (t) { return [t[0], t[1]]; });
+      if (tr.length > 1) L.polyline(tr, { color: "#2B7BFF", weight: 4, opacity: 0.8, interactive: false }).addTo(pointLayer);
+      pts.forEach(function (p, pi) { (p.buildings || []).forEach(function (b, bi) {
+        var key = pi + ":" + (b.manual ? "m" + p.buildings.filter(function (x, k) { return x.manual && k < bi; }).length : b.id);
+        if (jobReport.done && jobReport.done[key]) L.polygon(b.poly, { color: "#146B3E", weight: 2, fillColor: "#1E9E5A", fillOpacity: 0.75, interactive: false }).addTo(pointLayer);
+      }); });
+    }
     if (fit && all.length) setTimeout(function () { fitVisible(L.latLngBounds(all)); }, 40);
   }
 
@@ -1828,10 +1837,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
     $("campName").textContent = c.name;
     var T = campaignTotals(c.id), S = db.settings;
     // the work happens on the map: the sheet is a slim bar, details open only when asked
-    var h = '<div class="cbar"><div class="grow"><b class="ct">' + esc(c.name) + '</b><div class="sub">' + (T.pts.length ? T.pts.length + " נקודות · " + T.qty.toLocaleString("he-IL") + " פליירים · " + money(T.total) : "עוד אין נקודות") + '</div></div>' +
+    var h = '<div class="cbar"><div class="grow"><b class="ct">' + esc(c.name) + '</b><div class="sub">' + (T.pts.length ? T.pts.length + " נקודות · " + T.qty.toLocaleString("he-IL") + " פליירים · " + money(T.total) : "עוד אין נקודות") +
+      (jobReport ? '<br><span style="color:#146B3E;font-weight:700">🚶 שליח: ' + Object.keys(jobReport.done || {}).length + "/" + T.pts.reduce(function (s, p) { return s + (p.buildings ? p.buildings.length : 0); }, 0) + " בניינים" + (jobReport.ended ? " · הסתיים " + new Date(jobReport.ended).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : jobReport.started ? " · בחלוקה" : "") + "</span>" : "") + '</div></div>' +
       '<button class="link" id="editCamp" type="button">עריכה</button></div>' +
       '<div class="cacts"><button class="btn small" id="addPoint" type="button">+ נקודה</button>' +
-      (T.pts.length ? '<button class="btn small out" id="shareBtn" type="button">🔗 קישור סיכום</button><button class="btn small out" id="moreBtn" type="button">' + (sheetOpen ? "סגירה ▾" : "פרטים ▴") + "</button>" : "") + "</div>";
+      (T.pts.length ? '<button class="btn small out" id="shareBtn" type="button">🔗 שליחה</button><button class="btn small out" id="moreBtn" type="button">' + (sheetOpen ? "סגירה ▾" : "פרטים ▴") + "</button>" : "") + "</div>";
     if (!T.pts.length) h += '<div class="infobox">מתחילים בבחירת קבוצת בניינים על המפה. לכל נקודה משייכים פלייר וכמות, והמחיר מתעדכן לבד.</div>';
     var order = T.route.ids;
     T.pts.forEach(function (p, i) {
@@ -1844,7 +1854,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<div class="acts"><button class="link" data-a="edit" data-id="' + p.id + '">עריכה</button><button class="link" data-a="dup" data-id="' + p.id + '">שכפול</button>' +
         '<button class="link" data-a="run" data-id="' + p.id + '">ביצוע</button><button class="link bad" data-a="del" data-id="' + p.id + '">מחיקה</button></div></div>';
     });
-    var bt = new Date(+"1796534759" * 1000 || Date.now());
+    var bt = new Date(+"1796535322" * 1000 || Date.now());
     if (T.pts.length) {
       h += '<div class="summary">' +
         line("סך פליירים", T.qty.toLocaleString("he-IL")) + line("נקודות הפצה", T.pts.length) +
@@ -2067,27 +2077,32 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function shareView(c, T) {
     ui = { view: "share" };
-    var opt = { price: true, streets: true, img: true };
+    var opt = { price: true, streets: true, img: true }, kind = "sum";
     try { opt = Object.assign(opt, JSON.parse(localStorage.getItem("flyer_share_opt") || "{}")); } catch (e) {}
     function draw_() {
-      setView('<h2>קישור סיכום</h2><p class="sub">מי שמקבל לוחץ ורואה מפה מסודרת עם מה שבחרת כאן.</p>' +
-        '<div class="seg" id="shOpt">' + [["img", "🖼️ תמונת הפלייר"], ["streets", "🏘️ סיכום לפי רחוב"], ["price", "₪ מחיר"]].map(function (x) { return '<button type="button" data-o="' + x[0] + '" aria-pressed="' + !!opt[x[0]] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+      setView('<div class="seg" id="shKind" style="margin-bottom:10px"><button type="button" data-k="sum" aria-pressed="' + (kind === "sum") + '">🔗 סיכום ללקוח</button><button type="button" data-k="job" aria-pressed="' + (kind === "job") + '">🚶 משימה לשליח</button></div>' +
+        (kind === "job" ? '<p class="sub">השליח רואה את הבניינים ואת המיקום שלו. בניין שהוא עובר לידו מסומן כבוצע, והמסלול והשעות חוזרים אליך למפה.</p>' :
+        '<p class="sub">מי שמקבל רואה מפה מסודרת עם מה שבחרת כאן, בלי אפשרות לערוך.</p>') +
+        '<div class="seg" id="shOpt">' + (kind === "job" ? [] : [["img", "🖼️ תמונת הפלייר"], ["streets", "🏘️ סיכום לפי רחוב"], ["price", "₪ מחיר"]]).map(function (x) { return '<button type="button" data-o="' + x[0] + '" aria-pressed="' + !!opt[x[0]] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
         '<p class="sub" id="shLen" style="margin-top:10px">מכין קישור…</p>' +
         '<button class="btn green" id="shWa" type="button" disabled>שליחה בוואטסאפ</button><button class="btn out" id="shCopy" type="button" disabled>העתקת הקישור</button>' +
         '<button class="btn out" id="shOpen" type="button" disabled>תצוגה מקדימה</button><button class="link" id="shBack" type="button">חזרה</button>');
       $("shOpt").querySelectorAll("[data-o]").forEach(function (b) { b.onclick = function () { opt[b.dataset.o] = !opt[b.dataset.o]; try { localStorage.setItem("flyer_share_opt", JSON.stringify(opt)); } catch (e) {} draw_(); }; });
       $("shBack").onclick = renderCampaign;
+      $("shKind").querySelectorAll("[data-k]").forEach(function (b) { b.onclick = function () { kind = b.dataset.k; draw_(); }; });
       if (!me) {
         $("shLen").innerHTML = "כדי לשלוח קישור קצר צריך להתחבר פעם אחת (קישור כניסה למייל).";
         $("shWa").textContent = "התחברות"; $("shWa").disabled = false; $("shWa").onclick = accountView; return;
       }
-      buildLink(c, T, opt).then(function (o) { return publishShare(c, o); }).then(function (url) {
+      var myKind = kind;
+      buildLink(c, T, kind === "job" ? { img: true, streets: true, price: false } : opt).then(function (o) { return myKind === "job" ? publishJob(c, o) : publishShare(c, o); }).then(function (url) {
+        if (myKind !== kind) return;
         if (ui.view !== "share") return;
         window.__lastLink = url;
         $("shLen").innerHTML = 'הקישור מוכן: <b dir="ltr">' + esc(url.replace(/^https?:\/\//, "")) + "</b>";
         ["shWa", "shCopy", "shOpen"].forEach(function (id) { $(id).disabled = false; });
-        var msg = c.name + (c.client ? " · " + c.client : "") + "\n" + T.pts.length + " נקודות הפצה · " + T.qty.toLocaleString("he-IL") + " פליירים\n" + url;
-        $("shWa").onclick = function () { var to = (c.phone || "").replace(/\D/g, "").replace(/^0/, "972"); window.open("https://wa.me/" + to + "?text=" + encodeURIComponent(msg), "_blank"); };
+        var msg = (kind === "job" ? "משימת חלוקה: " : "") + c.name + (c.client ? " · " + c.client : "") + "\n" + T.pts.length + " נקודות הפצה · " + T.qty.toLocaleString("he-IL") + " פליירים\n" + url;
+        $("shWa").onclick = function () { var to = kind === "job" ? "" : (c.phone || "").replace(/\D/g, "").replace(/^0/, "972"); window.open("https://wa.me/" + to + "?text=" + encodeURIComponent(msg), "_blank"); };
         $("shCopy").onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast("הקישור הועתק"); }, function () { prompt("העתקה:", url); }); };
         $("shOpen").onclick = function () { window.open(url, "_blank"); };
       }).catch(function () { if (ui.view === "share") $("shLen").textContent = "לא הצלחתי לשמור את הסיכום בענן. בודקים חיבור ומנסים שוב."; });
@@ -2095,6 +2110,118 @@ svg.leaflet-image-layer.leaflet-interactive path {
     draw_();
   }
 
+  /* ================= 🚶 courier job =================
+     A link for the courier: the buildings to cover on the map, his position, and every building he passes is
+     marked delivered (or he taps it). His walk and times are reported back, so you see where it was done. */
+  function decodePoints(o) {
+    return o.p.map(function (e, pi) {
+      var bs = [];
+      if (e.b) { var v = 0; e.b.forEach(function (d) { v += d; var b = bldAll[(v < 0 ? "r" : "w") + Math.abs(v)]; if (b) bs.push(b); }); }
+      (e.m || []).forEach(function (m, k) { bs.push({ id: "m" + k, poly: decPoly(m[0]), override: m[1], street: m[2], manual: true }); });
+      return { e: e, bs: bs, poly: e.g ? decPoly(e.g) : null, pi: pi };
+    });
+  }
+  function publishJob(c, o) {
+    var code = c.jobCode || shortCode();
+    return sb.from("fl_shares").upsert({ code: code, owner: me.id, campaign_id: c.id, kind: "job", data: o, updated_at: new Date().toISOString() }).then(function (r) {
+      if (r.error) throw r.error;
+      if (c.jobCode !== code) { c.jobCode = code; save(); }
+      return location.origin + location.pathname + "#j=" + code;
+    });
+  }
+  var NEAR_M = 18; // passing this close to a building counts as delivered
+  function openJob(code, o, report) {
+    document.body.classList.add("viewer", "job");
+    show($("top"), false);
+    var pts = decodePoints(o), items = [], layer = L.layerGroup().addTo(map), all = [];
+    pts.forEach(function (x) { x.bs.forEach(function (b) { items.push({ key: x.pi + ":" + b.id, b: b, pi: x.pi }); all = all.concat(b.poly); }); if (!x.bs.length && x.poly) all = all.concat(x.poly); });
+    var LS = "fl_job_" + code, st = report || {};
+    try { var loc = JSON.parse(localStorage.getItem(LS) || "null"); if (loc && Object.keys(loc.done || {}).length >= Object.keys(st.done || {}).length) st = loc; } catch (e) {}
+    st.done = st.done || {}; st.trail = st.trail || []; st.started = st.started || 0; st.ended = st.ended || 0;
+    var shapes = {}, trailLine = L.polyline(st.trail.map(function (t) { return [t[0], t[1]]; }), { color: "#2B7BFF", weight: 4, opacity: 0.8 }).addTo(layer), meDot = null, watch = null, syncT = null;
+    var styleOf = function (it) { return st.done[it.key] ? { color: "#146B3E", weight: 2, fillColor: "#1E9E5A", fillOpacity: 0.7 } : Object.assign({}, bldStyleSel, { weight: 1 }); };
+    items.forEach(function (it) {
+      var s = L.polygon(it.b.poly, styleOf(it)).addTo(layer);
+      s.on("click", function () { if (st.done[it.key]) delete st.done[it.key]; else st.done[it.key] = Date.now(); s.setStyle(styleOf(it)); changed(); });
+      shapes[it.key] = s;
+    });
+    pts.forEach(function (x, i) {
+      if (!x.bs.length && x.poly) L.polygon(x.poly, zoneStyle).addTo(layer);
+      var f = o.f[x.e.f] || null, cl = x.bs.length ? clusterize(x.bs) : x.poly ? [{ c: centroid(x.poly) }] : [];
+      cl.forEach(function (g, k) { L.marker(g.c, { icon: flyerIcon(i + 1, k === 0 && f ? f[1] : "", k === 0 ? x.e.q : null), keyboard: false, interactive: false }).addTo(layer); });
+    });
+    function save_() { try { localStorage.setItem(LS, JSON.stringify(st)); } catch (e) {} }
+    function sync(now) {
+      clearTimeout(syncT);
+      syncT = setTimeout(function () {
+        if (!sb) return;
+        var rep = { started: st.started, ended: st.ended, done: st.done, trail: st.trail.slice(-3000), note: st.note || "", at: Date.now() };
+        sb.rpc("fl_post_report", { p_code: code, p_report: rep }).then(function (r) { st.synced = !r.error; bar(); });
+      }, now ? 0 : 15000);
+    }
+    function changed() { save_(); bar(); sync(false); }
+    function walkedKm() { var m = 0; for (var i = 1; i < st.trail.length; i++) { var d = dist(st.trail[i - 1], st.trail[i]); if (d < 300) m += d; } return m / 1000; }
+    function bar() {
+      var n = Object.keys(st.done).length, qty = o.q || 0;
+      var h = '<div class="cbar"><div class="grow"><b class="ct">' + esc(o.n) + '</b><div class="sub">' + n + "/" + items.length + " בניינים · " + walkedKm().toFixed(1) + " ק״מ" + (st.synced === false ? " · לא נשלח עדיין" : "") + "</div></div></div>" +
+        '<div class="cacts">' + (st.ended ? '<div class="infobox" style="flex:1;margin:0">✓ הסתיים ב-' + new Date(st.ended).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) + " · דיווח נשלח</div>" :
+          (watch ? '<button class="btn small out" id="jPause" type="button">⏸ הפסקה</button>' : '<button class="btn small" id="jGo" type="button">' + (st.started ? "▶ המשך" : "▶ התחלה") + "</button>") +
+          '<button class="btn small green" id="jEnd" type="button"' + (st.started ? "" : " disabled") + ">✓ סיימתי</button>") + "</div>" +
+        '<p class="sub" style="margin-top:12px">' + qty.toLocaleString("he-IL") + " פליירים · " + o.p.length + " נקודות · בניין שעוברים לידו נצבע בירוק. אפשר גם לגעת בבניין.</p>" +
+        o.p.map(function (e, i) { var f = o.f[e.f]; return '<div class="card"><div class="head"><div class="num">' + (i + 1) + '</div><div class="thumb" style="' + (f && f[1] ? "background-image:url(" + f[1] + ")" : "") + '"></div><div class="grow"><b>' + esc(e.n || "נקודה " + (i + 1)) + '</b><div class="meta">' + e.q + " יח׳ · " + esc(e.s) + "</div></div></div></div>"; }).join("") +
+        (st.ended ? "" : '<label for="jNote">הערות (בניין נעול, חזרו פליירים…)</label><textarea id="jNote" class="field" maxlength="300">' + esc(st.note || "") + "</textarea>");
+      setView(h); $("sheet").classList.add("mini");
+      if ($("jGo")) $("jGo").onclick = start;
+      if ($("jPause")) $("jPause").onclick = stop;
+      if ($("jEnd")) $("jEnd").onclick = function () { stop(); st.ended = Date.now(); save_(); sync(true); bar(); toast("הדיווח נשלח – תודה!"); };
+      if ($("jNote")) $("jNote").oninput = function () { st.note = this.value; save_(); sync(false); };
+    }
+    function onPos(p) {
+      var c = p.coords; if (c.accuracy > 40) return;
+      var pt = [+c.latitude.toFixed(6), +c.longitude.toFixed(6)];
+      if (!meDot) meDot = L.circleMarker(pt, { radius: 8, color: "#fff", weight: 3, fillColor: "#2B7BFF", fillOpacity: 1 }).addTo(map); else meDot.setLatLng(pt);
+      var last = st.trail[st.trail.length - 1];
+      if (!last || dist(last, pt) > 6) { st.trail.push([pt[0], pt[1], Math.round(Date.now() / 1000)]); trailLine.addLatLng(pt); }
+      var kx = 111320 * Math.cos(rad(pt[0])), hit = false;
+      items.forEach(function (it) {
+        if (st.done[it.key]) return;
+        var b = it.b, near = inside(pt, b.poly);
+        for (var i = 0; !near && i < b.poly.length; i++) {
+          var a = b.poly[i], q = b.poly[(i + 1) % b.poly.length];
+          var ax = (a[1] - pt[1]) * kx, ay = (a[0] - pt[0]) * 110540, bx = (q[1] - pt[1]) * kx, by = (q[0] - pt[0]) * 110540, dx = bx - ax, dy = by - ay;
+          var t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1))), cx = ax + t * dx, cy = ay + t * dy;
+          if (cx * cx + cy * cy <= NEAR_M * NEAR_M) near = true;
+        }
+        if (near) { st.done[it.key] = Date.now(); shapes[it.key].setStyle(styleOf(it)); hit = true; }
+      });
+      changed();
+    }
+    function start() {
+      if (!navigator.geolocation) { toast("אין מיקום במכשיר הזה"); return; }
+      if (!st.started) st.started = Date.now();
+      watch = navigator.geolocation.watchPosition(onPos, function () { toast("צריך לאשר גישה למיקום"); stop(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+      changed();
+    }
+    function stop() { if (watch != null) navigator.geolocation.clearWatch(watch); watch = null; bar(); }
+    document.addEventListener("visibilitychange", function () { if (document.hidden) sync(true); });
+    bar();
+    if (all.length) setTimeout(function () { fitVisible(L.latLngBounds(all)); }, 60);
+    window.__job = { st: st, items: items.length, pos: function (la, lo, acc) { onPos({ coords: { latitude: la, longitude: lo, accuracy: acc || 8 } }); } }; // testing
+  }
+
+  // operator side: what the courier reported, drawn on your map
+  var jobReport = null;
+  setInterval(function () { if (me && !document.hidden && !/^#[jks]=/.test(location.hash)) loadJobReport(); }, 60000);
+  function loadJobReport() {
+    var c = camp(); jobReport = null;
+    if (!c || !c.jobCode || !sb || !me) return;
+    sb.from("fl_shares").select("report,report_at").eq("code", c.jobCode).maybeSingle().then(function (r) {
+      if (r.error || !r.data || !r.data.report) return;
+      jobReport = r.data.report; jobReport.at = r.data.report_at;
+      if (ui.view === "campaign") renderCampaign();
+      renderPoints();
+    });
+  }
   /* ---------- read-only summary (someone opened the link) ---------- */
   function openSummary(o) {
     document.body.classList.add("viewer");
@@ -2149,7 +2276,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     });
     setView(h);
     $("newCamp").onclick = function () { newCampaign(); renderCampaign(); startDraw(null); };
-    $("view").querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () { db.current = b.dataset.c; save(); renderCampaign(); renderPoints(true); }; });
+    $("view").querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () { db.current = b.dataset.c; save(); jobReport = null; renderCampaign(); renderPoints(true); loadJobReport(); }; });
   }
   $("campBtn").onclick = function () { clearDraw(); $("sheet").classList.remove("mini", "tall"); renderCampaigns(); };
 
@@ -2219,7 +2346,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   // newer version published? reload once, so a phone never keeps running an old copy
   (function () {
-    var BUILD = "1796534759";
+    var BUILD = "1796535322";
     try {
       fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
         var m = t.match(/var BUILD = "(\d+)"/);
@@ -2228,8 +2355,12 @@ svg.leaflet-image-layer.leaflet-interactive path {
     } catch (e) {}
   })();
   // start
-  var shared = /^#s=(.+)/.exec(location.hash), shortK = /^#k=([a-z0-9]+)/.exec(location.hash);
-  if (shortK) {
+  var shared = /^#s=(.+)/.exec(location.hash), shortK = /^#k=([a-z0-9]+)/.exec(location.hash), jobK = /^#j=([a-z0-9]+)/.exec(location.hash);
+  if (jobK) {
+    setView('<p class="sub">טוען משימה…</p>');
+    var getJob = sb ? sb.rpc("fl_get_job", { p_code: jobK[1] }).then(function (r) { if (r.error || !r.data) throw 0; return r.data; }) : Promise.reject();
+    Promise.all([getJob, dataReady]).then(function (r) { openJob(jobK[1], r[0].data, r[0].report); }).catch(function () { setView('<h2>המשימה לא נמצאה</h2><p class="sub">כדאי לבקש את הקישור שוב.</p>'); });
+  } else if (shortK) {
     setView('<p class="sub">טוען סיכום…</p>');
     var getShare = sb ? sb.rpc("fl_get_share", { p_code: shortK[1] }).then(function (r) { if (r.error || !r.data) throw 0; return r.data; }) : Promise.reject();
     Promise.all([getShare, dataReady]).then(function (r) { openSummary(r[0]); }).catch(function () { setView('<h2>הסיכום לא נמצא</h2><p class="sub">אולי הקישור נחתך או נמחק. כדאי לבקש אותו שוב.</p>'); });
