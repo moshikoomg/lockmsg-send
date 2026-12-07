@@ -1403,7 +1403,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
       var u = bu + Math.ceil(h / hg); units += u; total += tierPrice(u); out.push({ b: bu, h: h });
     });
     var vat = +S.vatPct || 18, full = units * (+S.tier1 || 30);
-    return { clusters: out, units: units, qty: qty, total: total, savings: Math.max(0, full - total), min: +S.minOrder || 0, vat: vat };
+    // how many to print is the advertiser's choice; each bigFlyers beyond what the units include adds one more unit
+    var cg = pts[0] && db.campaigns.find(function (x) { return x.id === pts[0].campaignId; }), pq = cg && cg.cust && cg.printQty > 0 ? cg.printQty : 0, extra = 0;
+    if (pq) { extra = Math.ceil(Math.max(0, pq - units * big) / big); total += extra * (+S.tier3 || 20); full += extra * (+S.tier1 || 30); qty = pq; }
+    return { clusters: out, units: units, qty: qty, total: total, savings: Math.max(0, full - total), min: +S.minOrder || 0, vat: vat, printQty: pq, extraUnits: extra, sides: cg && cg.sides === "two" ? "two" : "one", included: units * big };
   }
   function totalsOf(pts) {
     if (pts.length && isCustPts(pts)) {
@@ -2202,7 +2205,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<div class="acts"><button class="link" data-a="edit" data-id="' + p.id + '">עריכה</button><button class="link" data-a="dup" data-id="' + p.id + '">שכפול</button>' +
         '<button class="link" data-a="run" data-id="' + p.id + '">ביצוע</button><button class="link bad" data-a="del" data-id="' + p.id + '">מחיקה</button></div></div>';
     });
-    var bt = new Date(+"1796647405" * 1000 || Date.now());
+    var bt = new Date(+"1796661586" * 1000 || Date.now());
     if (T.pts.length) {
       h += '<div class="summary">' +
         line("סך פליירים", T.qty.toLocaleString("he-IL")) + line("נקודות הפצה", T.pts.length) +
@@ -2761,18 +2764,25 @@ svg.leaflet-image-layer.leaflet-interactive path {
     return '<label for="dName">שם (מוצג ללקוחות)</label><input id="dName" class="field" maxlength="40" value="' + esc(d.name || "") + '">' +
       '<label for="dPhone">טלפון</label><input id="dPhone" class="field" inputmode="tel" maxlength="15" value="' + esc(d.phone || "") + '">' +
       '<label for="dAreas">אזורי פעילות</label><input id="dAreas" class="field" maxlength="120" placeholder="למשל: שחמון, צאלים, מרכז העיר" value="' + esc((d.areas || []).join(", ")) + '">' +
-      '<label>הדפסה</label><div class="seg" id="dMode"><button type="button" data-v="self" aria-pressed="' + ((d.print_mode || "self") === "self") + '">מדפיס בעצמי</button><button type="button" data-v="partner" aria-pressed="' + (d.print_mode === "partner") + '">בית דפוס שותף</button></div>' +
-      '<label for="dPartner">בית הדפוס (אם יש)</label><input id="dPartner" class="field" maxlength="60" value="' + esc(d.print_partner || "") + '">' +
+      '<label>מה אני עושה</label><div class="seg" id="dRoles">' + [["dist", IC.walk + " חלוקה"], ["print", IC.printer + " הדפסה"]].map(function (r) { return '<button type="button" data-v="' + r[0] + '" aria-pressed="' + ((d.roles || ["dist"]).indexOf(r[0]) >= 0) + '" style="display:flex;align-items:center;justify-content:center;gap:6px">' + r[1] + "</button>"; }).join("") + "</div>" +
+      '<div id="dAddrBox"' + ((d.roles || []).indexOf("print") >= 0 ? "" : ' class="hidden"') + '><label for="dAddr">כתובת לאיסוף הפליירים</label><input id="dAddr" class="field" maxlength="120" placeholder="רחוב, מספר, עיר · שעות איסוף" value="' + esc(d.address || "") + '"></div>' +
       '<div class="setg" style="margin-top:10px"><label for="dPd">ימים להדפסה</label><input id="dPd" class="field" type="number" min="0" max="14" value="' + (d.print_days != null ? d.print_days : 1) + '">' +
       '<label for="dDd">ימים להפצה</label><input id="dDd" class="field" type="number" min="1" max="14" value="' + (d.dist_days != null ? d.dist_days : 1) + '">' +
       '<label for="dMax">הזמנות במקביל</label><input id="dMax" class="field" type="number" min="1" max="20" value="' + (d.max_parallel || 2) + '"></div>';
   }
   function readDist() {
-    var mode = "self"; $("dMode").querySelectorAll("button").forEach(function (b) { if (b.getAttribute("aria-pressed") === "true") mode = b.dataset.v; });
+    var roles = []; $("dRoles").querySelectorAll("button").forEach(function (b) { if (b.getAttribute("aria-pressed") === "true") roles.push(b.dataset.v); });
     return { name: $("dName").value.trim(), phone: $("dPhone").value.replace(/[^\d+]/g, ""), areas: $("dAreas").value.split(/[,،]/).map(function (s) { return s.trim(); }).filter(Boolean),
-      print_mode: mode, print_partner: $("dPartner").value.trim() || null, print_days: +$("dPd").value || 0, dist_days: +$("dDd").value || 1, max_parallel: Math.max(1, +$("dMax").value || 1) };
+      roles: roles, address: $("dAddr").value.trim() || null, print_mode: roles.indexOf("print") >= 0 ? "self" : "partner",
+      print_days: +$("dPd").value || 0, dist_days: +$("dDd").value || 1, max_parallel: Math.max(1, +$("dMax").value || 1) };
   }
-  function wireMode() { $("dMode").querySelectorAll("button").forEach(function (b) { b.onclick = function () { $("dMode").querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); }); }; }); }
+  function wireMode() { $("dRoles").querySelectorAll("button").forEach(function (b) { b.onclick = function () { b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); show($("dAddrBox"), $("dRoles").querySelector('[data-v="print"]').getAttribute("aria-pressed") === "true"); }; }); }
+  function checkDist(v) { return !v.name ? "חסר שם" : !v.roles.length ? "בוחרים חלוקה, הדפסה או שניהם" : v.roles.indexOf("print") >= 0 && !v.address ? "בית דפוס צריך כתובת לאיסוף" : ""; }
+  function isPrint(d) { return !!d && (d.roles || []).indexOf("print") >= 0; }
+  function isDist(d) { return !!d && (d.roles || ["dist"]).indexOf("dist") >= 0; }
+  function printBy(o) { if (!o.requested_date) return ""; var t = new Date(o.requested_date); t.setDate(t.getDate() - 1); var m = new Date(); m.setDate(m.getDate() + 1); return (t < m ? m : t).toISOString().slice(0, 10); }
+  function dShort(x) { return x ? new Date(x).toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" }) : "–"; }
+  var PRINT_STEP = { wait: "מחכה לתשלום", open: "מחפשים בית דפוס", taken: "בית הדפוס שוריין", ready: "מוכן לאיסוף", collected: "נאסף" };
   function boardView(tab) {
     tab = tab || "open";
     if (!me) return needLogin();
@@ -2781,13 +2791,13 @@ svg.leaflet-image-layer.leaflet-interactive path {
     setView('<p class="sub">טוען…</p>'); if (CUST) rnav(tab);
     mkLoad().then(function () {
       if (!mk.dist) {
-        setView("<h2>הצטרפות כמחלק</h2><p class=\"sub\">מחלק מקבל הזמנות באזור שלו ואחראי להן מקצה לקצה: הדפסה, איסוף וחלוקה.</p>" + distForm({}) +
+        setView("<h2>הצטרפות כספק</h2><p class=\"sub\">מחלקים מקבלים משימות חלוקה באזור שלהם. בתי דפוס מקבלים משימות הדפסה. אפשר גם את שניהם. בוחרים רק את המשימות שמתאימות לכם.</p>" + distForm({}) +
           (mk.admin ? '<div class="infobox">כמנהל, הפרופיל שלך מאושר מיד.</div>' : '<div class="infobox">אחרי ההרשמה המנהל מאשר את הפרופיל.</div>') +
           '<p class="sub" id="dMsg"></p><button class="btn" id="dSave" type="button">שמירה</button>' + (CUST ? "" : '<button class="btn out" id="dBack" type="button">חזרה</button>'));
         if (CUST) rnav(tab);
         wireMode(); if ($("dBack")) $("dBack").onclick = accountView;
         $("dSave").onclick = function () {
-          var v = readDist(); if (!v.name) { $("dMsg").textContent = "חסר שם"; return; }
+          var v = readDist(), bad = checkDist(v); if (bad) { $("dMsg").textContent = bad; return; }
           v.user_id = me.id; v.status = mk.admin ? "active" : "pending";
           sb.from("fl_distributors").insert(v).then(function (r) { if (r.error) { $("dMsg").textContent = rpcErr(r.error); return; } toast("הפרופיל נשמר"); boardView(); });
         };
@@ -2795,11 +2805,13 @@ svg.leaflet-image-layer.leaflet-interactive path {
       }
       var d = mk.dist;
       Promise.all([
-        sb.from("fl_orders").select("id,code,status,on_hold,qty,requested_date,distributor_payout,payout_status,campaign,distributor_id,job_code,business_name").order("requested_date", { ascending: true }),
+        sb.from("fl_orders").select("id,code,status,on_hold,qty,requested_date,distributor_payout,payout_status,campaign,distributor_id,job_code,business_name,printer_id,print_status,print_payout,print_payout_status,print_qty,sides").order("requested_date", { ascending: true }),
         sb.from("fl_ratings").select("stars").eq("distributor_id", d.id),
         sb.from("fl_order_events").select("order_id,status,at").eq("status", "distributed")
       ]).then(function (rs) {
-        var orders = rs[0].data || [], mine = orders.filter(function (o) { return o.distributor_id === d.id; }), open = orders.filter(function (o) { return o.status === "awaiting_assign" && !o.distributor_id; });
+        var orders = rs[0].data || [], mine = orders.filter(function (o) { return o.distributor_id === d.id; }), open = isDist(d) ? orders.filter(function (o) { return o.status === "awaiting_assign" && !o.distributor_id; }) : [];
+        var pOpen = isPrint(d) ? orders.filter(function (o) { return o.print_status === "open" && !o.printer_id && !o.on_hold; }) : [], pMine = orders.filter(function (o) { return o.printer_id === d.id; });
+        var pActive = pMine.filter(function (o) { return o.status !== "cancelled" && o.print_status === "taken"; }), pDone = pMine.filter(function (o) { return ["ready", "collected"].indexOf(o.print_status) >= 0 && o.status !== "cancelled"; });
         var active = mine.filter(function (o) { return ["completed", "cancelled"].indexOf(o.status) < 0; }), doneO = mine.filter(function (o) { return o.status === "completed"; });
         var stars = (rs[1].data || []).map(function (r) { return r.stars; }), avg = stars.length ? (stars.reduce(function (a, b) { return a + b; }, 0) / stars.length).toFixed(1) : null;
         var distAt = {}; (rs[2].data || []).forEach(function (e) { distAt[e.order_id] = e.at; });
@@ -2809,13 +2821,17 @@ svg.leaflet-image-layer.leaflet-interactive path {
         var h = "";
         if (tab === "open") {
           h = head + (d.status === "active" ? '<button class="btn small out" id="dAvail" type="button" style="width:100%">' + (d.available ? "⚪ להפסיק לקבל משימות" : "🟢 זמין למשימות") + "</button>" : "") +
-            "<h3>משימות פתוחות</h3>" + (d.status !== "active" ? '<p class="sub">אחרי שהמנהל יאשר את הפרופיל יופיעו כאן משימות.</p>' : !d.available ? '<p class="sub">סמנו ״זמין למשימות״ כדי לראות משימות.</p>' : open.length ? open.map(function (o) { return orderCard(o, "offer"); }).join("") : '<p class="sub">אין כרגע משימות פתוחות. משימה חדשה תופיע כאן.</p>');
+            "<h3>משימות פתוחות</h3>" + (d.status !== "active" ? '<p class="sub">אחרי שהמנהל יאשר את הפרופיל יופיעו כאן משימות.</p>' : !d.available ? '<p class="sub">סמנו ״זמין למשימות״ כדי לראות משימות.</p>' : open.length + pOpen.length ? pOpen.map(function (o) { return printCard(o, "offer"); }).join("") + open.map(function (o) { return orderCard(o, "offer"); }).join("") : '<p class="sub">אין כרגע משימות פתוחות. משימה חדשה תופיע כאן.</p>');
         } else if (tab === "mine") {
-          h = head + "<h3>בעבודה (" + active.length + "/" + d.max_parallel + ")</h3>" + (active.length ? active.map(function (o) { return orderCard(o, "work"); }).join("") : '<p class="sub">אין משימות בעבודה</p>') +
+          h = head + (pActive.length ? "<h3>" + IC.printer + " להדפסה (" + pActive.length + ")</h3>" + pActive.map(function (o) { return printCard(o, "work"); }).join("") : "") +
+            (isDist(d) || active.length ? "<h3>בעבודה (" + active.length + "/" + d.max_parallel + ")</h3>" + (active.length ? active.map(function (o) { return orderCard(o, "work"); }).join("") : '<p class="sub">אין משימות בעבודה</p>') : (pActive.length ? "" : '<p class="sub">אין משימות בעבודה</p>')) +
+            (pDone.length ? "<h3>הודפסו</h3>" + pDone.slice(-10).reverse().map(function (o) { return printCard(o, "work"); }).join("") : "") +
             (doneO.length ? "<h3>הושלמו</h3>" + doneO.slice(-10).reverse().map(function (o) { return orderCard(o, "work"); }).join("") : "");
         } else {
           var paid = doneO.filter(function (o) { return o.payout_status === "paid"; }), due = doneO.filter(function (o) { return o.payout_status !== "paid"; });
-          var sum = function (L) { return L.reduce(function (x, o) { return x + (+o.distributor_payout || 0); }, 0); };
+          var sum = function (L) { return L.reduce(function (x, o) { return x + (o.printer_id === d.id && o.distributor_id !== d.id ? +o.print_payout || 0 : +o.distributor_payout || 0); }, 0); };
+          // print work counts too: paid when the admin marks it, owed once the flyers were ready
+          paid = paid.concat(pDone.filter(function (o) { return o.print_payout_status === "paid" && o.distributor_id !== d.id; })); due = due.concat(pDone.filter(function (o) { return o.print_payout_status !== "paid" && o.distributor_id !== d.id; })); active = active.concat(pActive.filter(function (o) { return o.distributor_id !== d.id; }));
           h = '<h2 style="margin-top:0">הכנסות</h2><div class="stats"><div class="stat"><b>' + money(sum(paid)) + '</b><span>שולם לך</span></div><div class="stat"><b>' + money(sum(due)) + '</b><span>ממתין לתשלום</span></div><div class="stat"><b>' + money(sum(active)) + "</b><span>בעבודה</span></div></div>" +
             '<div class="stats"><div class="stat"><b>' + doneO.length + '</b><span>הושלמו</span></div><div class="stat"><b>' + (avg || "חדש") + '</b><span>דירוג' + (stars.length ? " (" + stars.length + ")" : "") + '</span></div><div class="stat"><b>' + (timed.length ? Math.round(onTime / timed.length * 100) + "%" : "–") + "</b><span>בזמן</span></div></div>" +
             (doneO.length ? "<h3>לפי משימה</h3>" + doneO.slice().reverse().map(function (o) { return '<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span class="grow">' + esc(o.business_name || "משימה") + ' <small class="sub">' + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "") + "</small></span><b>" + money(o.distributor_payout) + '</b><small class="sub" style="margin-inline-start:8px">' + (o.payout_status === "paid" ? "שולם" : "ממתין") + "</small></div>"; }).join("") : '<p class="sub">עוד אין משימות שהושלמו</p>');
@@ -2828,6 +2844,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
         $("view").querySelectorAll("[data-acc]").forEach(function (b) { b.onclick = function () { b.disabled = true; sb.rpc("fl_order_action", { p_order: b.dataset.acc, p_action: "accept", p_note: null, p_extra: {} }).then(function (r) { if (r.error) { toast(rpcErr(r.error)); b.disabled = false; return; } toast("ההזמנה שלך – בהצלחה!"); workView(b.dataset.acc); }); }; });
         $("view").querySelectorAll("[data-dec]").forEach(function (b) { b.onclick = function () { sb.rpc("fl_order_action", { p_order: b.dataset.dec, p_action: "decline", p_note: null, p_extra: {} }).then(function () { b.closest(".card").remove(); }); }; });
         $("view").querySelectorAll("[data-work]").forEach(function (b) { b.onclick = function () { workView(b.dataset.work); }; });
+        $("view").querySelectorAll("[data-ptask]").forEach(function (b) { b.onclick = function () { var o = pOpen.find(function (x) { return x.id === b.dataset.ptask; }); if (o) printTaskView(o); }; });
+        $("view").querySelectorAll("[data-pacc]").forEach(function (b) { b.onclick = function () { takePrint(b.dataset.pacc, b); }; });
+        $("view").querySelectorAll("[data-pwork]").forEach(function (b) { b.onclick = function () { printWorkView(b.dataset.pwork); }; });
       });
     });
   }
@@ -2846,7 +2865,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (all.length) setTimeout(function () { fitVisible(L.latLngBounds(all)); }, 60);
     var nb = pts.reduce(function (x, p) { return x + p.bs.length; }, 0);
     var h = '<div class="row"><button class="cico" id="tBack" type="button" aria-label="חזרה">' + IC.back + '</button><h2 class="grow" style="margin:0">' + esc(o.business_name || cg.n || "משימה") + "</h2></div>" +
-      '<div class="ctot" style="margin-top:12px"><div class="cic" style="background:#E5F5EC;color:#146B3E">' + IC.coin + '</div><div class="grow"><b>' + money(o.distributor_payout) + " לך</b><span>אחרי עמלה. ההדפסה עליך</span></div></div>" +
+      '<div class="ctot" style="margin-top:12px"><div class="cic" style="background:#E5F5EC;color:#146B3E">' + IC.coin + '</div><div class="grow"><b>' + money(o.distributor_payout) + " לך</b><span>" + (o.print_status && o.print_status !== "none" ? "אחרי עמלה. בית דפוס מדפיס, אתה אוסף ומחלק" : "אחרי עמלה. ההדפסה עליך") + "</span></div></div>" +
       '<div class="csum" style="margin-top:10px"><div class="grow"><b>' + nB(nb) + "</b><br><small>A6 · " + ((cg.sides || "one") === "two" ? "דו צדדי" : "צד אחד") + " · לסיים עד " + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" }) : "–") + "</small></div></div>" +
       "<h3>הקבצים להדפסה</h3>" + flyerLinks(cg, pts) +
       "<h3>דרישות</h3>" + qualityHtml() +
@@ -2888,6 +2907,57 @@ svg.leaflet-image-layer.leaflet-interactive path {
       });
     });
   }
+  function printCard(o, kind) {
+    var pts = (o.campaign && o.campaign.p) || [];
+    return '<div class="card"><div class="head"><span class="cic2" style="width:38px;height:38px;border-radius:12px;background:var(--chip);display:grid;place-items:center;margin-inline-end:10px">' + IC.printer + '</span><div class="grow"><b>הדפסה · ' + (o.print_qty || o.qty || 0).toLocaleString("he-IL") + ' פליירים</b><div class="meta">A6 · ' + (o.sides === "two" ? "דו צדדי" : "צד אחד") + " · " + (pts.length === 1 ? "קובץ אחד" : pts.length + " אזורים") + " · מוכן עד " + dShort(printBy(o)) + "</div>" +
+      '<div class="meta">' + (o.on_hold ? "⏸ מוקפאת · " : "") + esc(PRINT_STEP[o.print_status] || "") + "</div></div>" + '<div class="price">' + money(o.print_payout) + '<div class="meta" style="text-align:left">לך</div></div></div>' +
+      '<div class="acts">' + (kind === "offer" ? '<button class="btn small" data-ptask="' + o.id + '" type="button">פרטים</button><button class="btn small out" data-pacc="' + o.id + '" type="button">✓ אני לוקח</button>' : '<button class="btn small" data-pwork="' + o.id + '" type="button">פתיחה</button>') + "</div></div>";
+  }
+  function takePrint(id, b) {
+    if (!(mk.dist && mk.dist.address)) { toast("קודם כותבים בפרופיל כתובת לאיסוף"); return boardView("prof"); }
+    if (b) b.disabled = true;
+    sb.rpc("fl_order_action", { p_order: id, p_action: "accept_print", p_note: null, p_extra: {} }).then(function (r) { if (r.error) { toast(/not available/.test(r.error.message) ? "מישהו אחר כבר לקח את המשימה" : rpcErr(r.error)); if (b) b.disabled = false; return boardView("open"); } toast("משימת ההדפסה שלך"); printWorkView(id); });
+  }
+  // a print task: what to print, by when, for how much. No map, no addresses of the buildings
+  function printTaskView(o) {
+    ui = { view: "ptask" }; pointLayer.clearLayers();
+    var cg = o.campaign || {}, pts = decodePoints(cg);
+    var h = '<div class="row"><button class="cico" id="tBack" type="button" aria-label="חזרה">' + IC.back + '</button><h2 class="grow" style="margin:0">משימת הדפסה</h2></div>' +
+      '<div class="ctot" style="margin-top:12px"><div class="cic" style="background:#E5F5EC;color:#146B3E">' + IC.coin + '</div><div class="grow"><b>' + money(o.print_payout) + " לך</b><span>משולם אחרי שהמפיץ אוסף</span></div></div>" +
+      '<div class="csum" style="margin-top:10px"><div class="grow"><b>' + (o.print_qty || o.qty || 0).toLocaleString("he-IL") + " פליירים A6</b><br><small>" + (o.sides === "two" ? "דו צדדי, צבעוני" : "צד אחד, צבעוני") + " · מוכן לאיסוף עד " + dShort(printBy(o)) + "</small></div></div>" +
+      "<h3>הקבצים</h3>" + flyerLinks(cg, pts) +
+      '<h3>איסוף</h3><p class="sub">המפיץ אוסף ממך, מהכתובת שבפרופיל: <b>' + esc((mk.dist && mk.dist.address) || "עוד לא נכתבה") + "</b></p>" +
+      '<button class="btn" id="tTake" type="button" style="margin-top:14px">✓ אני לוקח את ההדפסה</button><p class="sub" style="text-align:center">ההדפסה מתחילה רק אחרי שגם מפיץ שוריין. נעדכן אותך כאן.</p>';
+    setView(h); rnavHide();
+    $("tBack").onclick = function () { boardView("open"); };
+    $("tTake").onclick = function () { takePrint(o.id, this); };
+  }
+  function printWorkView(id) {
+    ui = { view: "pwork", id: id }; pointLayer.clearLayers();
+    sb.from("fl_orders").select("*").eq("id", id).maybeSingle().then(function (r) {
+      var o = r.data; if (!o) { toast("המשימה לא נמצאה"); return boardView("mine"); }
+      var dq = o.distributor_id ? sb.from("fl_distributors").select("name,phone").eq("id", o.distributor_id).maybeSingle() : Promise.resolve({ data: null });
+      dq.then(function (dr) {
+        var dd = dr.data, cg = o.campaign || {}, pts = decodePoints(cg), st = o.print_status;
+        var h = '<div class="cbar"><div class="grow"><b class="ct">הדפסה · ' + (o.print_qty || o.qty || 0).toLocaleString("he-IL") + ' פליירים</b><div class="sub">A6 · ' + (o.sides === "two" ? "דו צדדי" : "צד אחד") + " · מוכן עד " + dShort(printBy(o)) + " · " + money(o.print_payout) + " לך</div></div></div>";
+        h += '<div class="infobox">' + (o.status === "cancelled" ? "ההזמנה בוטלה. לא מדפיסים." : st === "taken" && o.status !== "printing" ? "⏳ שוריינת. מחכים שגם מפיץ ייקח את המשימה, ואז מתחילים להדפיס. לא מדפיסים לפני זה." : st === "taken" ? "🖨 אפשר להדפיס. כשהפליירים מוכנים לוחצים ״מוכן לאיסוף״ והמפיץ מקבל הודעה." : st === "ready" ? "✓ מוכן לאיסוף. המפיץ בדרך." : st === "collected" ? "✓ המפיץ אסף. תודה!" : "") + "</div>";
+        if (dd) h += '<div class="csum"><div class="grow"><b>המפיץ: ' + esc(dd.name) + '</b><br><small dir="ltr">' + esc(dd.phone || "") + "</small></div>" + (dd.phone ? '<a class="btn small out" href="https://wa.me/' + esc(waNum(dd.phone)) + '" target="_blank" rel="noopener">וואטסאפ</a>' : "") + "</div>";
+        h += "<h3>הקבצים</h3>" + flyerLinks(cg, pts);
+        if (st === "taken" && o.status === "printing" && !o.on_hold) h += '<button class="btn green" id="pReady" type="button">✓ מוכן לאיסוף</button>';
+        if (st === "taken") h += '<button class="link bad" id="pRel" type="button" style="display:block;padding:8px 0">לא אוכל להדפיס. שחרור המשימה</button>';
+        if (["taken", "ready"].indexOf(st) >= 0 && o.status !== "cancelled") h += '<button class="link bad" id="pIssue" type="button" style="display:block;padding:8px 0">⚠ דיווח על בעיה בקובץ או בעיכוב</button>';
+        h += '<h3>הודעות</h3><div id="pMsg"></div><button class="btn out" id="pBack" type="button">חזרה למשימות</button>';
+        setView(h); if (CUST) { rnavHide(); $("sheet").classList.add("cpage"); }
+        msgBox(o.id, $("pMsg"), "כותבים למפיץ, למפרסם ולנו…");
+        var act = function (a, note) { return sb.rpc("fl_order_action", { p_order: id, p_action: a, p_note: note || null, p_extra: {} }).then(function (x) { if (x.error) throw x.error; }); };
+        $("pBack").onclick = function () { boardView("mine"); };
+        if ($("pReady")) $("pReady").onclick = function () { this.disabled = true; act("print_ready").then(function () { toast("המפיץ קיבל הודעה שאפשר לאסוף"); printWorkView(id); }).catch(function (e) { toast(rpcErr(e)); printWorkView(id); }); };
+        if ($("pRel")) $("pRel").onclick = function () { if (confirm("לשחרר את משימת ההדפסה? היא תחזור ללוח לבתי דפוס אחרים.")) act("release_print").then(function () { toast("המשימה שוחררה"); boardView("open"); }).catch(function (e) { toast(rpcErr(e)); }); };
+        if ($("pIssue")) $("pIssue").onclick = function () { var n = prompt("מה קרה?"); if (n) act("issue", n).then(function () { toast("הדיווח נשלח למנהל"); printWorkView(id); }).catch(function (e) { toast(rpcErr(e)); }); };
+      });
+    });
+  }
+  function waNum(p) { p = String(p || "").replace(/\D/g, ""); return p.charAt(0) === "0" ? "972" + p.slice(1) : p; }
   function orderCard(o, kind) {
     var pts = (o.campaign && o.campaign.p) || [];
     return '<div class="card"><div class="head"><div class="grow"><b>' + esc(o.business_name || (o.campaign && o.campaign.n) || "הזמנה") + '</b><div class="meta">' + (o.qty || 0).toLocaleString("he-IL") + " פליירים · " + (pts.length === 1 ? "אזור אחד" : pts.length + " אזורים") + " · עד " + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "–") + "</div>" +
@@ -2898,7 +2968,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     setView("<h2>הפרופיל שלי</h2>" + distForm(d) + '<p class="sub" id="dMsg"></p><button class="btn" id="dSave" type="button">שמירה</button>' + (CUST ? '<button class="btn out" id="dAcct" type="button">החשבון שלי והתנתקות</button>' : '<button class="btn out" id="dBack" type="button">חזרה</button>'));
     if (CUST) { rnav("prof"); $("dAcct").onclick = accountView; } else $("dBack").onclick = boardView;
     wireMode();
-    $("dSave").onclick = function () { var v = readDist(); sb.from("fl_distributors").update(v).eq("id", d.id).then(function (r) { if (r.error) $("dMsg").textContent = rpcErr(r.error); else { toast("נשמר"); mk.dist = Object.assign(mk.dist || {}, v); boardView(CUST ? "prof" : undefined); } }); };
+    $("dSave").onclick = function () { var v = readDist(), bad = checkDist(v); if (bad) { $("dMsg").textContent = bad; return; } sb.from("fl_distributors").update(v).eq("id", d.id).then(function (r) { if (r.error) $("dMsg").textContent = rpcErr(r.error); else { toast("נשמר"); mk.dist = Object.assign(mk.dist || {}, v); boardView(CUST ? "prof" : undefined); } }); };
   }
   function workView(id) {
     ui = { view: "work", id: id };
@@ -2913,7 +2983,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
         var h = '<div class="cbar"><div class="grow"><b class="ct">' + esc(o.business_name || o.campaign.n || "הזמנה") + '</b><div class="sub">' + o.qty + " פליירים · עד " + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "–") + " · " + money(o.distributor_payout) + " לך</div></div></div>" + stepper(o.status, o.on_hold);
         h += "<h3>הקבצים להדפסה</h3>" + flyerLinks(o.campaign, pts) + '<details style="margin-top:10px"><summary class="sub">דרישות</summary>' + qualityHtml() + "</details>";
         if (false) h += (o.campaign.pts || []).map(function (p, i) { var f = o.campaign.f[(o.campaign.p[i] || {}).f]; return '<div class="meta">' + (i + 1) + ". " + esc(p.n || "נקודה") + " – " + p.q + " יח׳ · " + esc(p.spec.size) + (p.spec.sides === "two" ? " דו צדדי" : " צד אחד") + " · " + esc(p.spec.paper) + (f && f[0] ? " · " + esc(f[0]) : "") + "</div>"; }).join("");
-        if (!o.on_hold && NEXT_ACTION[o.status]) h += '<button class="btn" id="wNext" type="button">' + NEXT_ACTION[o.status] + " ←</button>";
+        var split = o.print_status && o.print_status !== "none";
+        if (split) h += '<div class="csum" id="wPrint"><span class="cic2" style="width:38px;height:38px;border-radius:12px;background:var(--chip);display:grid;place-items:center">' + IC.printer + '</span><div class="grow"><b>' + esc(PRINT_STEP[o.print_status] || "") + '</b><br><small id="wPrinter">' + (o.printer_id ? "טוען…" : "ברגע שבית דפוס ייקח, ההדפסה מתחילה") + "</small></div></div>";
+        if (!o.on_hold && NEXT_ACTION[o.status] && !(split && ["accepted", "printing"].indexOf(o.status) >= 0)) h += '<button class="btn" id="wNext" type="button">' + NEXT_ACTION[o.status] + " ←</button>";
+        if (["accepted"].indexOf(o.status) >= 0 || (split && ["printing", "printed"].indexOf(o.status) >= 0)) h += '<button class="link bad" id="wRel" type="button" style="display:block;padding:8px 0">לא אוכל לבצע. שחרור המשימה</button>';
         if (["collected", "distributing", "distributed"].indexOf(o.status) >= 0) h += '<button class="btn out" id="wGo" type="button">📍 מסך חלוקה (מיקום ובניינים)</button>';
         if (["distributing", "distributed", "awaiting_approval"].indexOf(o.status) >= 0) h += '<input type="file" id="wPh" accept="image/*" capture="environment" class="hidden"><button class="btn out" id="wPhoto" type="button">📷 תמונת הוכחה (' + proofs.length + ")</button>";
         if (proofs.length) h += '<div class="lib">' + proofs.map(function (p) { return '<div class="thumb" style="width:64px;height:64px;background-image:url(' + esc(url(p.path)) + ')"></div>'; }).join("") + "</div>";
@@ -2924,6 +2997,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
         h += '<button class="btn out" id="wBack" type="button">חזרה למשימות</button>';
         setView(h); if (CUST) { rnavHide(); $("sheet").classList.add("cpage"); }
         msgBox(o.id, $("wMsg"), "כותבים למפרסם ולנו…");
+        if (o.printer_id && $("wPrinter")) sb.from("fl_distributors").select("name,phone,address").eq("id", o.printer_id).maybeSingle().then(function (pr) { var p = pr.data; if (!p) return; $("wPrinter").innerHTML = esc(p.name) + (o.print_status === "ready" || o.status === "printed" ? " · איסוף מ: <b>" + esc(p.address || "—") + "</b>" : "") + (p.phone ? ' · <a href="https://wa.me/' + esc(waNum(p.phone)) + '" target="_blank" rel="noopener" dir="ltr">' + esc(p.phone) + "</a>" : ""); });
+        if ($("wRel")) $("wRel").onclick = function () { if (confirm("לשחרר את המשימה? היא תחזור ללוח למפיצים אחרים.")) act("release").then(function () { toast("המשימה שוחררה"); boardView("open"); }).catch(function (e) { toast(rpcErr(e)); }); };
         var act = function (a, note, extra) { return sb.rpc("fl_order_action", { p_order: id, p_action: a, p_note: note || null, p_extra: extra || {} }).then(function (r) { if (r.error) throw r.error; return r.data; }); };
         $("wBack").onclick = function () { pointLayer.clearLayers(); if (!CUST) renderPoints(); boardView(CUST ? "mine" : undefined); };
         if ($("wNext")) $("wNext").onclick = function () { this.disabled = true; act("advance").then(function () { workView(id); }).catch(function (e) { toast(rpcErr(e)); workView(id); }); };
@@ -2986,7 +3061,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       sb.from("fl_distributors").select("*").order("created_at").then(function (r) {
         var ds = r.data || [];
         var h = ds.length ? ds.map(function (d) {
-          return '<div class="card"><div class="head"><div class="grow"><b>' + esc(d.name) + '</b><div class="meta">' + esc(d.phone || "") + " · " + esc((d.areas || []).join(", ") || "בלי אזורים") + '</div><div class="meta">' + (d.print_mode === "self" ? "מדפיס בעצמו" : "בית דפוס: " + esc(d.print_partner || "—")) + " · עד " + d.max_parallel + " במקביל · " + (d.available ? "זמין" : "לא זמין") + "</div></div>" +
+          return '<div class="card"><div class="head"><div class="grow"><b>' + esc(d.name) + '</b><div class="meta">' + esc(d.phone || "") + " · " + esc((d.areas || []).join(", ") || "בלי אזורים") + '</div><div class="meta">' + ((d.roles || ["dist"]).map(function (r) { return r === "print" ? "🖨 הדפסה" : "🚶 חלוקה"; }).join(" + ")) + (d.address ? " · " + esc(d.address) : "") + " · עד " + d.max_parallel + " במקביל · " + (d.available ? "זמין" : "לא זמין") + "</div></div>" +
             '<span class="tag ' + (d.status === "active" ? "done" : d.status === "pending" ? "run" : "") + '">' + { active: "פעיל", pending: "ממתין לאישור", paused: "מושהה" }[d.status] + "</span></div>" +
             '<div class="acts">' + (d.status !== "active" ? '<button class="link" data-ds="' + d.id + '" data-v="active" type="button">✓ אישור / הפעלה</button>' : '<button class="link bad" data-ds="' + d.id + '" data-v="paused" type="button">השהיה</button>') + "</div></div>";
         }).join("") : '<p class="sub">עוד אין מחלקים. הפרופיל שלך נוצר מ"לוח מחלק" בחשבון.</p>';
@@ -3010,21 +3085,24 @@ svg.leaflet-image-layer.leaflet-interactive path {
     }
   }
   function mAdminOrder(id) {
-    Promise.all([sb.from("fl_orders").select("*").eq("id", id).maybeSingle(), sb.from("fl_order_events").select("*").eq("order_id", id).order("at"), sb.from("fl_distributors").select("id,name,status"),
+    Promise.all([sb.from("fl_orders").select("*").eq("id", id).maybeSingle(), sb.from("fl_order_events").select("*").eq("order_id", id).order("at"), sb.from("fl_distributors").select("id,name,status,roles"),
       sb.from("fl_proofs").select("path").eq("order_id", id), sb.from("fl_issues").select("*").eq("order_id", id).order("created_at")]).then(function (rs) {
       var o = rs[0].data, ev = rs[1].data || [], ds = rs[2].data || [], pr = rs[3].data || [], iss = rs[4].data || [];
       if (!o) return mAdminView();
       var dn = {}; ds.forEach(function (d) { dn[d.id] = d.name; });
       var url = function (p) { return sb.storage.from("fl-proofs").getPublicUrl(p).data.publicUrl; };
       var h = '<h2>' + esc(o.business_name || o.customer_name || "הזמנה") + '</h2><p class="sub">' + esc(o.customer_name || "") + " · " + esc(o.customer_phone || "") + (o.customer_email ? " · " + esc(o.customer_email) : "") + ' · <a href="' + orderLink(o.code) + '" target="_blank">דף מעקב</a></p>' + stepper(o.status, o.on_hold) +
-        '<div class="summary">' + line("כמות", o.qty) + line("מועד", o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "–") + line("הלקוח משלם", money(o.price_total)) + line("לפני מע״מ", money(o.price_before_vat)) + line("למחלק", money(o.distributor_payout)) +
+        '<div class="summary">' + line("כמות", o.qty) + (o.print_status && o.print_status !== "none" ? line("הדפסה", (PRINT_STEP[o.print_status] || o.print_status) + (o.printer_id ? " · " + esc(dn[o.printer_id] || "") : "")) + line("לבית הדפוס", money(o.print_payout) + (o.print_payout_status === "paid" ? " · שולם" : "")) : "") + line("מועד", o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "–") + line("הלקוח משלם", money(o.price_total)) + line("לפני מע״מ", money(o.price_before_vat)) + line("למחלק", money(o.distributor_payout)) +
         '<div class="line total"><span>עמלת פלטפורמה</span><span>' + money(o.platform_fee) + "</span></div>" + line("תשלום לקוח", o.payment_status === "paid" ? "התקבל (" + (o.payment_method || "") + ")" : "ממתין") + line("תשלום למחלק", { none: "—", approved: "מאושר לתשלום", paid: "שולם" }[o.payout_status]) + line("מחלק", dn[o.distributor_id] || "לא שובץ") + "</div>";
       var A = [];
       if (o.payment_status === "awaiting" && o.status !== "cancelled") A.push('<div class="row" style="gap:6px;margin-top:10px"><select id="aPm" class="field" style="flex:1"><option value="bit">ביט</option><option value="bank">העברה בנקאית</option><option value="cash">מזומן</option></select><button class="btn small" id="aPay" type="button">✓ התשלום התקבל</button></div>');
-      if (["received", "awaiting_assign"].indexOf(o.status) >= 0 || (!o.distributor_id && o.status !== "cancelled")) A.push('<div class="row" style="gap:6px;margin-top:10px"><select id="aDist" class="field" style="flex:1">' + ds.filter(function (d) { return d.status === "active"; }).map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + "</option>"; }).join("") + '</select><button class="btn small" id="aAssign" type="button">שיבוץ</button></div>');
+      if (["received", "awaiting_assign"].indexOf(o.status) >= 0 || (!o.distributor_id && o.status !== "cancelled")) A.push('<div class="row" style="gap:6px;margin-top:10px"><select id="aDist" class="field" style="flex:1">' + ds.filter(function (d) { return d.status === "active" && (d.roles || ["dist"]).indexOf("dist") >= 0; }).map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + "</option>"; }).join("") + '</select><button class="btn small" id="aAssign" type="button">שיבוץ</button></div>');
       if (o.on_hold) A.push('<button class="btn" id="aResolve" type="button">סגירת הבעיה והמשך</button>');
       if (o.status === "awaiting_approval" && !o.on_hold) A.push('<button class="btn green" id="aDone" type="button">✓ אישור השלמה' + (o.customer_approved_at ? " (הלקוח אישר)" : "") + "</button>");
       if (o.status === "completed" && o.payout_status !== "paid") A.push('<button class="btn" id="aPayout" type="button">שולם למחלק ' + money(o.distributor_payout) + "</button>");
+      if (o.printer_id && ["ready", "collected"].indexOf(o.print_status) >= 0 && o.print_payout_status !== "paid") A.push('<button class="btn out" id="aPPay" type="button">שולם לבית הדפוס ' + money(o.print_payout) + "</button>");
+      if (o.print_status === "open" && !o.printer_id) A.push('<div class="row" style="gap:6px;margin-top:10px"><select id="aPrn" class="field" style="flex:1">' + ds.filter(function (d) { return d.status === "active" && (d.roles || []).indexOf("print") >= 0; }).map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + "</option>"; }).join("") + '</select><button class="btn small" id="aPAssign" type="button">שיבוץ בית דפוס</button></div>');
+      if (o.payment_status === "paid" && o.status !== "completed") A.push('<button class="link bad" id="aRefund" type="button">ביטול עם החזר ללקוח</button>');
       A.push('<div class="row" style="gap:6px;margin-top:10px"><select id="aSt" class="field" style="flex:1">' + STEPS.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === o.status ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + '</select><button class="btn small out" id="aSetSt" type="button">קביעת שלב</button></div>');
       if (["completed", "cancelled"].indexOf(o.status) < 0) A.push('<button class="link bad" id="aCancel" type="button">ביטול ההזמנה</button>');
       h += A.join("");
@@ -3040,6 +3118,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
       if ($("aResolve")) $("aResolve").onclick = function () { var n = prompt("איך נפתרה הבעיה?"); if (n) act("resolve_issue", n); };
       if ($("aDone")) $("aDone").onclick = function () { act("approve_completion"); };
       if ($("aPayout")) $("aPayout").onclick = function () { act("payout_paid", null, { method: "bank" }); };
+      if ($("aPPay")) $("aPPay").onclick = function () { act("print_payout_paid", null, { method: "bank" }); };
+      if ($("aPAssign")) $("aPAssign").onclick = function () { if ($("aPrn").value) act("assign_print", null, { printer_id: $("aPrn").value }); else toast("אין בית דפוס פעיל"); };
+      if ($("aRefund")) $("aRefund").onclick = function () { if (confirm("לבטל ולסמן החזר מלא ללקוח (" + money(o.price_total) + ")? את ההחזר עצמו מעבירים ידנית.")) act("refund", null, { method: "manual" }); };
       if ($("aSetSt")) $("aSetSt").onclick = function () { act("set_status", "שינוי ידני", { status: $("aSt").value }); };
       if ($("aCancel")) $("aCancel").onclick = function () { if (confirm("לבטל את ההזמנה?")) act("cancel"); };
     });
@@ -3161,7 +3242,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       row("hourly", "עלות שעת עבודה (₪)") + row("dropsPerHour", "פליירים לשעה") + row("walkKmh", "קצב הליכה (קמ״ש)", 0.1) + row("stopMin", "דקות בכל בניין", 0.5) + row("walkFactor", "תוספת הליכה ברחובות (×)", 0.1) +
       row("travelPerPoint", "נסיעה לכל נקודה (₪)") + row("travelPerKm", "נסיעה לק״מ במסלול (₪)", 0.1) + row("marginPct", "רווח רצוי (%)") +
       row("tier1", "מחיר יחידה ראשונה במקבץ (₪ כולל מע״מ)") + row("tier2", "יחידה שנייה (₪)") + row("tier3", "יחידה שלישית ומעלה (₪)") + row("houseGroup", "בתים פרטיים ליחידה") + row("bigFlyers", "מעל כמה פליירים בניין נחשב 2 יחידות") + row("minOrder", "מינימום הזמנה (₪)") + row("vatPct", "מע״מ (%)") + row("weeklyHours", "קיבולת שבועית (שעות)") + row("flatM2", "שטח ממוצע לדירה, מ״ר (לאומדן)") + row("defaultLevels", "קומות בבניין כשאין נתון") + row("flatsPerBuilding", "דירות לבניין באזור מצויר") + row("clusterGapM", "מרחק שמפריד בין מקבצים (מ׳)") + row("clusterFee", "תוספת לכל מקבץ נוסף (₪)") + row("driveKmh", "מהירות מעבר בין מקבצים (קמ״ש)") + "</div>" +
-      '<h3>הדפסה – מחיר ליחידה (₪)</h3><table><tr><th>גודל</th><th>צד אחד</th><th>דו צדדי</th></tr>' +
+      '<h3>הדפסה – תשלום לבית הדפוס לכל פלייר (₪)</h3><p class="sub">בהזמנות מהאתר משתמשים בשורת A6. התשלום יורד מחלק המפיץ, העמלה שלך לא משתנה.</p><table><tr><th>גודל</th><th>צד אחד</th><th>דו צדדי</th></tr>' +
       Object.keys(S.print).map(function (sz) { return "<tr><td>" + sz + "</td><td><input class='field' type='number' step='0.01' data-pz='" + sz + "' data-sd='one' value='" + S.print[sz].one + "'></td><td><input class='field' type='number' step='0.01' data-pz='" + sz + "' data-sd='two' value='" + S.print[sz].two + "'></td></tr>"; }).join("") + "</table>" +
       '<h3>תוספת לפי נייר (₪ ליחידה)</h3><div class="setg">' + Object.keys(S.paper).map(function (pp) { return "<label>" + esc(pp) + "</label><input class='field' type='number' step='0.01' data-pp='" + esc(pp) + "' value='" + S.paper[pp] + "'>"; }).join("") + "</div>" +
       '<button class="btn" id="setDone" type="button">סיום</button>';
@@ -3218,6 +3299,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function nB(n) { return n === 1 ? "בניין אחד" : n + " בניינים"; }
   var IC = {
+    stack: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg>',
+    printer: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>',
+    walk: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M9 21l2-6 3 3v3M7 12l2-4 4-1 3 4 3 1M11 15l-1-4"/></svg>',
     google: '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>',
     sides: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="11" height="15" rx="1.5"/><path d="M17 4h2.5A1.5 1.5 0 0121 5.5v12a1.5 1.5 0 01-1.5 1.5H17"/></svg>',
     cal: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
@@ -3265,7 +3349,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     });
   }
   function pricingInput(T) {
-    if (T.tier) return { model: "tier", clusters: T.tier.clusters, qty: T.tier.qty };
+    if (T.tier) return T.tier.printQty ? { model: "tier", clusters: T.tier.clusters, qty: T.tier.qty, printQty: T.tier.printQty, sides: T.tier.sides } : { model: "tier", clusters: T.tier.clusters, qty: T.tier.qty };
     return { pts: T.pts.map(function (p) { var g = geoOf(p); return { qty: p.qty || 0, size: p.spec.size, sides: p.spec.sides, paper: p.spec.paper, selfPrint: !!p.spec.selfPrint, geo: !!g, blds: g ? p.buildings.length : 0, walkKm: g ? g.walkKm : 0, gapKm: g ? g.gapKm : 0, n: g ? g.n : 1, streetKm: p.info && p.info.ok ? p.info.streetKm || 0 : 0 }; }), routeKm: T.route.km };
   }
   function cDraft(make) {
@@ -3672,10 +3756,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var rows = [
       ["print", "הדפסה", c.selfPrint ? "יש לי פליירים מודפסים" : "אנחנו מדפיסים", [["us", "אנחנו מדפיסים", "כלול במחיר"], ["self", "יש לי פליירים מודפסים", "המחיר בלי הדפסה. נתאם איתך איסוף"]], function (v) { return (v === "self") === !!c.selfPrint; }],
       ["sides", IC.sides, two ? "דו צדדי" : "צד אחד", [["one", "צד אחד", "תמונה אחת"], ["two", "דו צדדי", "שתי תמונות: קדמי ואחורי"]], function (v) { return (v === "two") === two; }],
-      ["qty", "כמות להדפסה", (c.qtyN > 0 ? c.qtyN : "כ-" + rq(1)) + " פליירים", [[1, "כ-" + rq(1) + " · הערכה", "לפי גודל הבניינים. מספר התיבות האמיתי לא ידוע עד שבודקים"], ["x", "מספר אחר", "כותבים כמה פליירים להדפיס"]], function (v) { return v === "x" ? c.qtyN > 0 : !(c.qtyN > 0); }],
+      ["qty", IC.stack, c.printQty > 0 ? c.printQty.toLocaleString("he-IL") + " פליירים להדפסה" : "כמה פליירים להדפיס?", [[100, "100", ""], [250, "250", ""], [500, "500", ""], [1000, "1,000", ""], ["x", "כמות אחרת", ""]], function (v) { return v === "x" ? c.printQty > 0 && [100, 250, 500, 1000].indexOf(c.printQty) < 0 : +v === c.printQty; }],
+      ["qtyOld", "כמות להדפסה", (c.qtyN > 0 ? c.qtyN : "כ-" + rq(1)) + " פליירים", [[1, "כ-" + rq(1) + " · הערכה", "לפי גודל הבניינים. מספר התיבות האמיתי לא ידוע עד שבודקים"], ["x", "מספר אחר", "כותבים כמה פליירים להדפיס"]], function (v) { return v === "x" ? c.qtyN > 0 : !(c.qtyN > 0); }],
       ["due", IC.cal, "עד " + dueLabel(c.due), [[d3, "תוך 3 ימים", dueLabel(d3)], [fri, "עד יום שישי", dueLabel(fri)], ["x", "תאריך אחר", ""]], function (v) { return v === "x" ? custom : v === c.due; }]
     ];
-    rows = rows.filter(function (r) { return r[0] !== "qty" && r[0] !== "print"; }); // quantity is set per building on the map; the distributor prints
+    rows = rows.filter(function (r) { return r[0] !== "qtyOld" && r[0] !== "print"; }); // a print shop prints A6; the advertiser says how many
     var h = cHead("הפלייר", areas.reduce(function (s, p) { return s + p.buildings.length; }, 0) + " בניינים" + (areas.length > 1 ? " ב-" + areas.length + " אזורים" : "") + ' · <button class="link" id="cEditB" type="button" style="padding:0">עריכה</button>', true, 2);
     if (areas.length > 1) h += '<label class="ccheck" style="margin:0 0 10px"><input type="checkbox" id="cOne"' + (one ? " checked" : "") + "> פלייר אחד לכל האזורים</label>";
     if (one) h += '<div class="cslots">' + slots("all", areas[0]) + "</div>";
@@ -3684,9 +3769,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
       '<input type="file" id="cFile" accept="image/png,image/jpeg,application/pdf" class="hidden">' +
       '<div style="margin-top:6px">' + rows.map(function (r) {
         var open = flyerOpen === r[0];
-        return '<button class="cset" type="button" data-open="' + r[0] + '" aria-expanded="' + open + '" aria-label="' + (r[0] === "sides" ? "צדדים" : "מועד") + ": " + esc(r[2]) + '"><span class="cic2">' + r[1] + "</span><b>" + esc(r[2]) + "</b><i>" + (open ? IC.up2 : IC.edit) + "</i></button>" +
+        return '<button class="cset" type="button" data-open="' + r[0] + '" aria-expanded="' + open + '" aria-label="' + ({ sides: "צדדים", due: "מועד", qty: "כמות" }[r[0]] || "") + ": " + esc(r[2]) + '"><span class="cic2">' + r[1] + "</span><b>" + esc(r[2]) + "</b><i>" + (open ? IC.up2 : IC.edit) + "</i></button>" +
           (open ? '<div class="copts">' + r[3].map(function (o) { return '<button type="button" data-' + r[0] + '="' + o[0] + '" aria-pressed="' + r[4](o[0]) + '">' + esc(o[1]) + (o[2] ? "<small>" + esc(o[2]) + "</small>" : "") + "</button>"; }).join("") +
-            (r[0] === "qty" ? '<input type="number" id="cQtyN" class="field' + (c.qtyN > 0 ? "" : " hidden") + '" min="10" max="100000" inputmode="numeric" placeholder="כמה פליירים?" value="' + (c.qtyN || "") + '" aria-label="כמות פליירים">' : "") + (r[0] === "due" ? '<input type="date" id="cDate" class="field' + (custom ? "" : " hidden") + '" min="' + addDays(2) + '" value="' + c.due + '" aria-label="תאריך אחר">' : "") + "</div>" : "");
+            (r[0] === "qty" ? '<input type="number" id="cQtyN" class="field' + (c.printQty > 0 && [100, 250, 500, 1000].indexOf(c.printQty) < 0 ? "" : " hidden") + '" min="50" max="100000" inputmode="numeric" placeholder="כמה פליירים?" value="' + (c.printQty > 0 && [100, 250, 500, 1000].indexOf(c.printQty) < 0 ? c.printQty : "") + '" aria-label="כמות פליירים">' +
+              (T.tier ? '<p class="sub" style="margin:6px 2px 0">כלול במחיר עד ' + T.tier.included.toLocaleString("he-IL") + " פליירים. כל " + (+db.settings.bigFlyers || 40) + " נוספים: " + money(+db.settings.tier3 || 20) + ".</p>" : "") : "") + (r[0] === "due" ? '<input type="date" id="cDate" class="field' + (custom ? "" : " hidden") + '" min="' + addDays(2) + '" value="' + c.due + '" aria-label="תאריך אחר">' : "") + "</div>" : "");
       }).join("") + "</div>" +
       '<button class="cplus" id="cMoreArea2" type="button"><span>' + IC.plus + '</span><b>עוד אזור</b></button>' +
       '<p class="sub" id="cFMsg" style="color:var(--bad);margin-top:8px" role="alert"></p>' +
@@ -3722,11 +3808,12 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var done = function () { flyerOpen = null; save(); cFlyer(); };
     $("view").querySelectorAll("[data-print]").forEach(function (b) { b.onclick = function () { c.selfPrint = b.dataset.print === "self"; done(); }; });
     $("view").querySelectorAll("[data-sides]").forEach(function (b) { b.onclick = function () { c.sides = b.dataset.sides; done(); }; });
-    $("view").querySelectorAll("[data-qty]").forEach(function (b) { b.onclick = function () { if (b.dataset.qty === "x") { show($("cQtyN"), true); $("cQtyN").focus(); return; } c.qtyN = 0; c.qtyPct = 1; done(); }; });
-    if ($("cQtyN")) $("cQtyN").onchange = function () { var v = parseInt(this.value, 10); if (v >= 10 && v <= 100000) { c.qtyN = v; done(); } else toast("בין 10 ל-100,000"); };
+    $("view").querySelectorAll("[data-qty]").forEach(function (b) { b.onclick = function () { if (b.dataset.qty === "x") { show($("cQtyN"), true); $("cQtyN").focus(); return; } c.printQty = +b.dataset.qty; done(); }; });
+    if ($("cQtyN")) $("cQtyN").onchange = function () { var v = parseInt(this.value, 10); if (v >= 50 && v <= 100000) { c.printQty = v; done(); } else toast("בין 50 ל-100,000"); };
     $("view").querySelectorAll("[data-due]").forEach(function (b) { b.onclick = function () { if (b.dataset.due === "x") { show($("cDate"), true); $("cDate").focus(); return; } c.due = b.dataset.due; done(); }; });
     if ($("cDate")) $("cDate").onchange = function () { if (this.value && this.value >= addDays(2)) { c.due = this.value; done(); } else toast("לפחות יומיים מהיום"); };
     $("cNext2").onclick = function () {
+      if (!(c.printQty > 0)) { flyerOpen = "qty"; cFlyer(); setTimeout(function () { $("cFMsg").textContent = "בוחרים כמה פליירים להדפיס"; }, 0); return; }
       var miss = cMissing(c);
       if (miss && !c.flyerLater) { $("cFMsg").textContent = miss + ". מעלים תמונה, או בוחרים ״אפשר להעלות אחר כך״"; var el = $("view").querySelector(".cslot:not(.full)"); if (el) el.focus(); return; }
       flyerOpen = null; cPay();
@@ -3757,7 +3844,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var h = cHead("כמעט סיימנו", "", true, 3) +
       areas.map(function (p, k) { return '<div class="csum" style="margin-top:8px"><div class="cfl">' + th(p.flyerId) + (two ? th(p.flyerBackId) : "") + '</div><div class="grow"><b>' + (areas.length > 1 ? aDot(k) + "אזור " + (k + 1) + " · " : "") + nB(p.buildings.length) + "</b></div></div>"; }).join("") +
       '<button class="cplus" id="cMoreArea" type="button" style="margin-top:8px"><span>' + IC.plus + '</span><b>עוד אזור</b></button>' +
-      '<div class="row" style="margin-top:6px"><small class="sub grow" style="margin:0">' + "A6 · " + (two ? "דו צדדי" : "צד אחד") + " · עד " + esc(dueLabel(c.due)) + (cMissing(c) ? " · פלייר יועלה בהמשך" : "") + '</small><button class="cico" id="cChg" type="button" aria-label="שינוי" style="width:40px;height:40px">' + IC.edit + '</button></div>' +
+      '<div class="row" style="margin-top:6px"><small class="sub grow" style="margin:0">' + "A6 · " + (c.printQty > 0 ? c.printQty.toLocaleString("he-IL") + " פליירים · " : "") + (two ? "דו צדדי" : "צד אחד") + " · עד " + esc(dueLabel(c.due)) + (cMissing(c) ? " · פלייר יועלה בהמשך" : "") + '</small><button class="cico" id="cChg" type="button" aria-label="שינוי" style="width:40px;height:40px">' + IC.edit + '</button></div>' +
       '<h3>איך נחזור אליך?</h3><div class="cgrid2"><div><label for="cName">שם</label><input id="cName" class="field" maxlength="60" autocomplete="name" value="' + esc(pf.name) + '"></div><div><label for="cPhone">טלפון</label><input id="cPhone" class="field" inputmode="tel" autocomplete="tel" maxlength="15" value="' + esc(pf.phone) + '"></div></div>' +
       '<label for="cBiz">שם העסק (לא חובה)</label><input id="cBiz" class="field" maxlength="60" autocomplete="organization" value="' + esc(pf.biz) + '">';
     if (!me) h += '<h3>כניסה</h3>' +
@@ -3771,7 +3858,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       '<label class="ccheck"><input type="checkbox" id="cWa"' + (c.waUpdates === true ? " checked" : "") + "> לקבל עדכונים על ההזמנה בוואטסאפ</label>" +
       '<p class="sub" id="cPMsg" style="color:var(--bad)" role="alert"></p>' +
       (T.tier ? '<details class="csec" style="margin-top:12px"><summary><b>פירוט המחיר</b></summary><div class="sub" style="margin:6px 0 0;line-height:1.7">' +
-        T.tier.units + " יחידות ב-" + T.tier.clusters.length + (T.tier.clusters.length === 1 ? " מקבץ" : " מקבצים") + " · A6<br>" +
+        T.tier.units + " יחידות ב-" + T.tier.clusters.length + (T.tier.clusters.length === 1 ? " מקבץ" : " מקבצים") + " · A6" + (T.tier.printQty ? " · " + T.tier.printQty.toLocaleString("he-IL") + " פליירים" + (T.tier.extraUnits ? " (" + T.tier.extraUnits + " יחידות נוספות לכמות)" : "") : "") + "<br>" +
         "בכל מקבץ: יחידה ראשונה " + money(+db.settings.tier1 || 30) + ", שנייה " + money(+db.settings.tier2 || 23) + ", מהשלישית " + money(+db.settings.tier3 || 20) + "<br>" +
         "יחידה = בניין מגורים, או " + (+db.settings.houseGroup || 6) + " בתים פרטיים סמוכים" + "<br>" +
         (T.tier.savings > 0 ? "חסכת " + money(T.tier.savings) + " לעומת מחיר מלא לכל יחידה<br>" : "") +
@@ -3991,7 +4078,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   // newer version published? reload once, so a phone never keeps running an old copy
   (function () {
-    var BUILD = "1796647405";
+    var BUILD = "1796661586";
     try {
       fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
         var m = t.match(/var BUILD = "(\d+)"/);
