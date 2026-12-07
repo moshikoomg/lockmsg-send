@@ -751,7 +751,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .summary .line { display: flex; justify-content: space-between; font-size: 15px; padding: 3px 0; }
   .summary .total { font-size: 19px; font-weight: 800; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
   .warnbox { background: #FDECE8; color: var(--bad); font-weight: 700; border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
-  .infobox { background: #FFF0F0; color: var(--zone-ink); border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
+  .infobox { background: #EEF1F8; color: var(--ink); border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
 
   .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .choice { border: 2px solid var(--line); background: #fff; border-radius: 14px; padding: 12px 8px; font-weight: 700; font-size: 14px; text-align: center; min-height: 64px; }
@@ -794,6 +794,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .plabel { background: #E3262B; color: #fff; font-weight: 800; border-radius: 50%; width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); font-size: 14px; }
   .plabel.done { background: var(--ok); }
   .fmark { display: flex; flex-direction: column; align-items: center; filter: drop-shadow(0 3px 6px rgba(0,0,0,.3)); }
+  .fnone { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font: 700 10px/1.2 inherit; color: #8A90A0; }
   .fimg { position: relative; width: 52px; height: 58px; border-radius: 10px; border: 3px solid #fff; background: #F0F2F6 center/cover no-repeat; }
   .fnum { position: absolute; top: -9px; right: -9px; width: 22px; height: 22px; border-radius: 50%; background: #141B2E; color: #fff; font: 800 12px/22px Rubik, sans-serif; text-align: center; border: 2px solid #fff; }
   .fmark::after { content: ""; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 8px solid #141B2E; }
@@ -925,6 +926,16 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #view.cin-anim > * { animation: cIn .22s ease-out both; }
   @keyframes cIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { #view.cin-anim > * { animation: none; } }
+  .cmfly { display: flex; align-items: flex-end; gap: 12px; margin: 10px 0 6px; }
+  .cmside { display: flex; flex-direction: column; gap: 6px; }
+  .cmside button { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 7px 10px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+  .cmside button[aria-pressed="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .cmslots { display: flex; gap: 8px; }
+  .cmslot { border: 1.5px dashed #AEB7CF; background: #F7F8FB; border-radius: 12px; padding: 6px 8px; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 66px; }
+  .cmslot.full { border-style: solid; border-color: var(--line); background: #fff; }
+  .cmslot.drag { border-color: var(--brand); background: #EEF1F8; }
+  .cmth { width: 40px; height: 52px; border-radius: 6px; background: #EEF1F8 center/cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); }
+  .cmslot small { font-size: 12px; color: var(--muted); }
   .cedit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
   .cedit button { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font-weight: 700; font-size: 14px; }
   .cedit button[aria-pressed="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
@@ -974,12 +985,12 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
 <div class="ctop hidden" id="cTop">
   <div class="crowtop"><button class="cico" id="ctBack" type="button" aria-label="חזרה"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-    <label class="cpill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5D6476" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="ctQ" placeholder="חיפוש רחוב" autocomplete="off" aria-label="חיפוש רחוב">
-      <button class="cin" id="ctLoc" type="button" aria-label="המיקום שלי"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#141B2E" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="#141B2E"/></svg></button></label></div>
+    <label class="cpill"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5D6476" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="ctQ" placeholder="חיפוש עיר או רחוב" autocomplete="off" aria-label="חיפוש עיר או רחוב"></label></div>
   <div id="ctRes" class="cres hidden"></div>
   <div class="ccoach hidden" id="ctCoach" role="dialog" aria-label="הסבר קצר"><span id="ctCoachTxt"></span><button id="ctGot" type="button">הבנתי</button></div>
 </div>
 <div class="cfab hidden" id="cFab">
+  <button class="cico" id="ctLoc" type="button" aria-label="המיקום שלי"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#141B2E" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="#141B2E"/></svg></button>
   <span style="flex:1"></span>
   <button class="cico" id="ctUndo" type="button" aria-label="ביטול הפעולה האחרונה"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 14l-5-5 5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
   <button class="cico" id="ctMore" type="button" aria-label="עוד אפשרויות" aria-expanded="false" aria-controls="ctMenu"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
@@ -1018,6 +1029,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
     hourly: 120,            // internal labor cost ₪/hour
     dropsPerHour: 250,      // flyers one person drops per hour (door to door)
     walkKmh: 2.5,           // street walking pace while distributing
+    stopMin: 2,             // minutes at each building (door, mailboxes) when the count of mailboxes isn't known
+    walkFactor: 1.3,        // the walk along streets is longer than a straight line between buildings
     travelPerPoint: 15,     // ₪ fixed travel per distribution point
     travelPerKm: 1.5,       // ₪ per km between points (route)
     marginPct: 35,          // desired profit on top of costs
@@ -1297,7 +1310,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function pointHours(p) {
     var S = db.settings, g = geoOf(p);
-    if (g) return (p.qty || 0) / Math.max(1, S.dropsPerHour) + g.walkKm / Math.max(0.5, S.walkKmh) + g.gapKm / Math.max(5, +S.driveKmh || 25);
+    // picked buildings: time at each building + the walk from building to building (+ driving between far groups)
+    if (g) return p.buildings.length * (+S.stopMin || 2) / 60 + g.walkKm * (+S.walkFactor || 1.3) / Math.max(0.5, S.walkKmh) + g.gapKm / Math.max(5, +S.driveKmh || 25);
     var byDrops = (p.qty || 0) / Math.max(1, S.dropsPerHour), byWalk = (p.info && p.info.ok ? p.info.streetKm : 0) / Math.max(0.5, S.walkKmh);
     return Math.max(byDrops, byWalk);
   }
@@ -1380,9 +1394,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
         !T.n && draw.loading ? "טוען בניינים…" :
         !T.n && draw.err ? "לא נטענו בניינים (" + draw.err + ") – מנסה שוב לבד…" :
         !T.n && draw.found === 0 && !Object.keys(bldAll).length ? "לא נמצאו בניינים במפה באזור הזה" :
-        T.n ? T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות דואר" + (T.est ? " (אומדן)" : "") + (draw.loading ? " · טוען בניינים…" : draw.err ? " · " + draw.err + ", מנסה שוב" : "")
+        T.n ? T.n + " בניינים" + (T.est ? "" : " · " + T.flats + " תיבות דואר") + (draw.loading ? " · טוען בניינים…" : draw.err ? " · " + draw.err + ", מנסה שוב" : "")
             : draw.erase ? "מעבירים אצבע על בניינים כדי להסיר אותם" : draw.paint ? "מעבירים אצבע או מקיפים בניינים · שתי אצבעות מזיזות את המפה" : draw.loading ? "טוען בניינים…" : draw.failed ? "שרת המפה עמוס – מנסה שוב לבד…" : "נוגעים בבניין כדי לסמן או לבטל");
-      if (draw.active && T.n && !draw.loading) hint(T.n + " בניינים · " + (T.est ? "~" : "") + T.flats + " תיבות · גוררים פינות להתאמה לבניין");
+      if (draw.active && T.n && !draw.loading) hint(T.n + " בניינים" + (T.est ? "" : " · " + T.flats + " תיבות") + " · גוררים פינות להתאמה לבניין");
       show($("ptTools"), true);
       $("ptClose").disabled = !T.n; $("ptClose").style.opacity = T.n ? 1 : .45;
       $("ptUndo").disabled = !T.n; $("ptUndo").style.opacity = T.n ? 1 : .45;
@@ -1570,8 +1584,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
     // the number only on outlines big enough on screen, so small buildings stay visible as orange
     var big = false;
     if (b) { var bx = bbOf(b), p1 = map.latLngToContainerPoint([bx[0], bx[2]]), p2 = map.latLngToContainerPoint([bx[1], bx[3]]); big = Math.abs(p2.x - p1.x) > 44 && Math.abs(p2.y - p1.y) > 22; }
-    if (!b || !big) { if (s.getTooltip()) s.unbindTooltip(); return; }
-    var t = (isEst(b) ? "~" : "") + flatsOf(b);
+    if (!b || !big || isEst(b)) { if (s.getTooltip()) s.unbindTooltip(); return; } // a guess is not shown
+    var t = String(flatsOf(b));
     if (s.getTooltip()) s.setTooltipContent(t); else s.bindTooltip(t, { permanent: true, direction: "center", className: "cnt", interactive: false });
   }
   function toggleBld(b, fromPaint) {
@@ -1677,10 +1691,18 @@ svg.leaflet-image-layer.leaflet-interactive path {
     osmStore().then(function (d) { if (!d) return; try { d.transaction("cells", "readwrite").objectStore("cells").put({ at: Date.now(), cells: cellKeys, b: rows }, "c" + Date.now()); } catch (e) {} });
   }
   var dataReady = Promise.all([
-    fetch("../data/eilat-buildings.json").then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
-      d.b.forEach(function (r) { addBld(decodeRow(r, d.streets)); });
-      markCells(d.bbox[0], d.bbox[1], d.bbox[2], d.bbox[3]);
-    }).catch(function () {}),
+    // the city's file is kept on the device: the map shows at once, and a newer file is fetched quietly for next time
+    (function () {
+      var use = function (d) { d.b.forEach(function (r) { addBld(decodeRow(r, d.streets)); }); markCells(d.bbox[0], d.bbox[1], d.bbox[2], d.bbox[3]); };
+      var keep = function (d) { osmStore().then(function (x) { if (!x) return; try { x.transaction("cells", "readwrite").objectStore("cells").put({ city: d }, "city_eilat"); } catch (e) {} }); };
+      var fresh = function () { return fetch("../data/eilat-buildings.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }); };
+      return osmStore().then(function (x) {
+        return new Promise(function (res) { if (!x) return res(null); try { var q = x.transaction("cells").objectStore("cells").get("city_eilat"); q.onsuccess = function () { res(q.result && q.result.city); }; q.onerror = function () { res(null); }; } catch (e) { res(null); } });
+      }).then(function (cached) {
+        if (cached && cached.b) { use(cached); fresh().then(function (d) { if (d.at !== cached.at) keep(d); }).catch(function () {}); return; }
+        return fresh().then(function (d) { use(d); keep(d); });
+      }).catch(function () {});
+    })(),
     osmStore().then(function (d) {
       if (!d) return;
       return new Promise(function (res) {
@@ -1688,7 +1710,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
           var q = d.transaction("cells").objectStore("cells").openCursor(), old = Date.now() - 60 * 864e5;
           q.onsuccess = function () {
             var c = q.result; if (!c) return res();
-            if (c.value.at > old) { c.value.b.forEach(function (r) { addBld(decodeRow(r, [])); }); c.value.cells.forEach(function (k) { bldCells[k] = 1; }); }
+            if (c.value && c.value.cells && c.value.at > old) { c.value.b.forEach(function (r) { addBld(decodeRow(r, [])); }); c.value.cells.forEach(function (k) { bldCells[k] = 1; }); }
             c.continue();
           };
           q.onerror = function () { res(); };
@@ -2031,7 +2053,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       var fl = flyer(p.flyerId);
       (g ? g.clusters.map(function (cl) { return cl.c; }) : [centroid(p.poly)]).forEach(function (c, k) {
         // the flyer's picture sits on the map with how many go there, so it's clear what is distributed where
-        var ic = k === 0 && fl ? flyerIcon(i + 1, fl.thumb || "", p.qty || 0) : L.divIcon({ className: "", html: '<div class="' + cls + '">' + (i + 1) + "</div>", iconSize: [28, 28] });
+        var ic = k === 0 && fl ? flyerIcon(i + 1, fl.thumb || "", CUST && !mk.admin ? null : p.qty || 0) : L.divIcon({ className: "", html: '<div class="' + cls + '">' + (i + 1) + "</div>", iconSize: [28, 28] });
         L.marker(c, { icon: ic, interactive: false, keyboard: false }).addTo(pointLayer);
       });
       all = all.concat(p.poly);
@@ -2077,7 +2099,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<div class="acts"><button class="link" data-a="edit" data-id="' + p.id + '">עריכה</button><button class="link" data-a="dup" data-id="' + p.id + '">שכפול</button>' +
         '<button class="link" data-a="run" data-id="' + p.id + '">ביצוע</button><button class="link bad" data-a="del" data-id="' + p.id + '">מחיקה</button></div></div>';
     });
-    var bt = new Date(+"1796596863" * 1000 || Date.now());
+    var bt = new Date(+"1796605682" * 1000 || Date.now());
     if (T.pts.length) {
       h += '<div class="summary">' +
         line("סך פליירים", T.qty.toLocaleString("he-IL")) + line("נקודות הפצה", T.pts.length) +
@@ -2552,9 +2574,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<input id="rateTxt" class="field" style="margin-top:8px" maxlength="200" placeholder="מילה על השירות (לא חובה)" value="' + esc(pub.rating ? pub.rating.text || "" : "") + '">';
     }
     if (!pub.is_customer && pub.claimable) h += me ? '<button class="btn out" id="claim" type="button">זו ההזמנה שלי</button>' : '<button class="btn out" id="loginC" type="button">התחברות כדי לאשר ולדרג</button>';
+    var cp = (pub.campaign && pub.campaign.pts) || [];
+    if ((pub.is_customer || mk.admin) && cp.length && ["quoting", "received", "awaiting_assign", "accepted"].indexOf(pub.status) >= 0) h += '<div id="cOFly"></div>';
     if (!mk.admin) h += '<button class="btn out" id="cAskT" type="button">יש לי שאלה</button>';
     h += "<h3>היסטוריה</h3>" + pub.events.filter(function (e) { return e.kind !== "decline"; }).map(function (e) {
-      var w = { offer: "התקבלה הצעת מחיר", offer_accepted: "נבחרה הצעה", customer_paid: "הלקוח סימן ששילם", payment: "התשלום אושר", issue: "דווחה בעיה", dispute: "הלקוח דיווח על בעיה", resolved: "הבעיה טופלה", customer_approved: "הלקוח אישר", rated: "דורג", payout: "התשלום למחלק שוחרר", assign: "שובץ מחלק" }[e.kind] || STEP_NAME[e.status] || e.status;
+      var w = { flyer: "הפלייר הועלה", offer: "התקבלה הצעת מחיר", offer_accepted: "נבחרה הצעה", customer_paid: "הלקוח סימן ששילם", payment: "התשלום אושר", issue: "דווחה בעיה", dispute: "הלקוח דיווח על בעיה", resolved: "הבעיה טופלה", customer_approved: "הלקוח אישר", rated: "דורג", payout: "התשלום למחלק שוחרר", assign: "שובץ מחלק" }[e.kind] || STEP_NAME[e.status] || e.status;
       return '<div class="meta">' + new Date(e.at).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · " + esc(w) + (e.note && e.kind !== "customer_paid" ? " – " + esc(e.note) : "") + "</div>";
     }).join("");
     setView(h);
@@ -2568,11 +2592,35 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if ($("cPaidT")) $("cPaidT").onclick = function () { this.disabled = true; sb.rpc("fl_customer_step", { p_order: pub.id, p_action: "paid", p_value: null }).then(function (r) { if (r.error) toast(rpcErr(r.error)); else location.reload(); }); };
     if ($("cAskT")) $("cAskT").onclick = function () { cAsk(pub.code); };
     if ($("cOffers")) cOffersView(pub);
+    if ($("cOFly")) cOrderFlyers(pub);
     if ($("rate")) $("rate").querySelectorAll("[data-s]").forEach(function (b) { b.onclick = function () { sb.rpc("fl_rate", { p_order: pub.id, p_stars: +b.dataset.s, p_text: $("rateTxt").value.trim() || null }).then(function (r) { if (r.error) toast(rpcErr(r.error)); else { toast("תודה על הדירוג"); $("rate").querySelectorAll("[data-s]").forEach(function (x) { x.setAttribute("aria-pressed", +x.dataset.s <= +b.dataset.s); }); } }); }; });
     if ($("claim")) $("claim").onclick = function () { sb.rpc("fl_claim_order", { p_code: pub.code }).then(function (r) { if (r.data) location.reload(); else toast("המייל שלך לא תואם למייל שבהזמנה"); }); };
     if ($("loginC")) $("loginC").onclick = function () { document.body.classList.remove("viewer"); show($("top"), true); accountView(); };
   }
 
+  // the flyer can still be added or replaced from the tracking link, until printing starts (one or two sides per area)
+  function cOrderFlyers(pub) {
+    var box = $("cOFly"), cg = pub.campaign || {}, pts = cg.pts || [], two = cg.sides === "two", miss = 0;
+    var slot = function (k, side, url, lbl) {
+      if (!url) miss++;
+      return '<button type="button" class="cmslot' + (url ? " full" : "") + '" data-oa="' + (k + 1) + '" data-os="' + side + '"><span class="cmth" style="' + (url && !/\.pdf($|\?)/i.test(url) ? "background-image:url(" + esc(url) + ")" : "") + '">' + (url ? (/\.pdf($|\?)/i.test(url) ? "PDF" : "") : IC.up) + "</span><small>" + (url ? "החלפת " : "") + lbl + "</small></button>";
+    };
+    var rows = pts.map(function (p, k) { return '<div class="row" style="margin-top:8px;align-items:center"><div class="grow">' + (pts.length > 1 ? "<b>אזור " + (k + 1) + "</b>" + (p.n ? '<br><small class="sub">' + esc(p.n) + "</small>" : "") : '<small class="sub">' + esc(p.n || "") + "</small>") + '</div><div class="cmslots">' + slot(k, "front", p.front, two ? "קדמי" : "תמונה") + (two ? slot(k, "back", p.back, "אחורי") : "") + "</div></div>"; }).join("");
+    box.innerHTML = '<h3>' + (miss ? "חסר פלייר" : "הפלייר") + "</h3>" + (miss ? '<p class="sub" style="margin:0">מעלים כאן, עד שמתחילים להדפיס.</p>' : "") + rows + '<input type="file" id="cOFile" accept="image/png,image/jpeg,application/pdf" class="hidden">';
+    var tgt = null;
+    box.querySelectorAll("[data-oa]").forEach(function (b) { b.onclick = function () { if (!me) { toast("נכנסים קודם עם המייל"); return; } tgt = b; $("cOFile").value = ""; $("cOFile").click(); }; });
+    $("cOFile").onchange = function () {
+      var f = this.files[0]; if (!f || !tgt) return;
+      if (!/^(image\/(png|jpeg)|application\/pdf)$/.test(f.type)) { toast("צריך תמונה (JPG/PNG) או PDF"); return; }
+      if (f.size > 15 * 1024 * 1024) { toast("הקובץ גדול מ-15MB"); return; }
+      var ext = /pdf/.test(f.type) ? ".pdf" : /png/.test(f.type) ? ".png" : ".jpg", b = tgt; b.disabled = true; toast("מעלה…");
+      sb.storage.from("fl-flyers").upload(me.id + "/" + uid() + ext, f, { contentType: f.type }).then(function (u) {
+        if (u.error) throw u.error;
+        return sb.rpc("fl_order_flyer", { p_order: pub.id, p_area: +b.dataset.oa, p_side: b.dataset.os, p_url: sb.storage.from("fl-flyers").getPublicUrl(u.data.path).data.publicUrl });
+      }).then(function (r) { if (r.error) throw r.error; toast("הפלייר נשמר"); setTimeout(function () { location.reload(); }, 500); })
+        .catch(function (e) { b.disabled = false; toast(/printing/.test((e && e.message) || "") ? "ההדפסה כבר התחילה. כותבים לנו ונעזור" : rpcErr(e)); });
+    };
+  }
   // the advertiser's offers: price, date, who and how they're rated; choosing one fixes the price and the distributor
   function cOffersView(pub) {
     var box = $("cOffers"), until = pub.quote_until ? new Date(pub.quote_until).toLocaleString("he-IL", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "";
@@ -2877,7 +2925,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       // tap a pin → the concrete details of that point, right on the map
       var pop = '<div dir="rtl" style="font:14px Rubik,sans-serif;min-width:160px"><b style="font-size:15px">' + (i + 1) + ". " + esc(x.e.n || "נקודה " + (i + 1)) + "</b><br>" + x.e.q + " יח׳ · " + esc(x.e.s) + (f && f[0] ? "<br>" + esc(f[0]) : "") +
         (x.e.t && x.e.t.length ? '<br><span style="color:#5D6476">' + x.e.t.slice(0, 3).map(function (r) { return esc(r[0]) + " (" + r[1] + ")"; }).join(" · ") + "</span>" : "") + "</div>";
-      cl.forEach(function (g, k) { L.marker(g.c, { icon: flyerIcon(i + 1, k === 0 && f ? f[1] : "", k === 0 ? x.e.q : null), keyboard: false }).addTo(layer).bindPopup(pop, { offset: [0, k === 0 && (f || true) ? -70 : -6] }); });
+      cl.forEach(function (g, k) { L.marker(g.c, { icon: flyerIcon(i + 1, k === 0 && f ? f[1] : "", k === 0 && mk.admin ? x.e.q : null), keyboard: false }).addTo(layer).bindPopup(pop, { offset: [0, k === 0 && (f || true) ? -70 : -6] }); });
     });
     var nb = pts.reduce(function (s, x) { return s + x.bs.length; }, 0), streets = {};
     pts.forEach(function (x) { (x.e.t || []).forEach(function (r) { var s = streets[r[0]] || (streets[r[0]] = { name: r[0], n: 0, flats: 0 }); s.n += r[1]; s.flats += r[2]; }); });
@@ -2900,7 +2948,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!thumb && qty == null) return L.divIcon({ className: "", html: '<div class="plabel">' + n + "</div>", iconSize: [28, 28] });
     // the picture stands above the area like a pin, so the buildings underneath stay visible
     return L.divIcon({ className: "", iconSize: [58, 88], iconAnchor: [29, 88],
-      html: '<div class="fmark"><div class="fimg" style="' + (thumb ? "background-image:url(" + thumb + ")" : "") + '">' + (thumb ? "" : "") + '<span class="fnum">' + n + "</span></div>" + (qty != null ? '<div class="fq">' + qty + "</div>" : "") + "</div>" });
+      html: '<div class="fmark"><div class="fimg" style="' + (thumb ? "background-image:url(" + thumb + ")" : "") + '">' + (thumb ? "" : '<span class="fnone">פלייר<br>בדרך</span>') + '<span class="fnum">' + n + "</span></div>" + (qty != null ? '<div class="fq">' + qty + "</div>" : "") + "</div>" });
   }
   /* ---------- campaigns list ---------- */
   function renderCampaigns() {
@@ -2965,7 +3013,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var S = db.settings;
     function row(k, label, step) { return "<label for='s_" + k + "'>" + label + "</label><input id='s_" + k + "' data-k='" + k + "' class='field' type='number' step='" + (step || 1) + "' value='" + S[k] + "'>"; }
     var h = '<h2>הגדרות תמחור</h2><p class="sub">כל המחירים מחושבים מכאן. שינוי מעדכן מיד את כל הקמפיינים.</p><div class="setg">' +
-      row("hourly", "עלות שעת עבודה (₪)") + row("dropsPerHour", "פליירים לשעה") + row("walkKmh", "קצב הליכה (קמ״ש)", 0.1) +
+      row("hourly", "עלות שעת עבודה (₪)") + row("dropsPerHour", "פליירים לשעה") + row("walkKmh", "קצב הליכה (קמ״ש)", 0.1) + row("stopMin", "דקות בכל בניין", 0.5) + row("walkFactor", "תוספת הליכה ברחובות (×)", 0.1) +
       row("travelPerPoint", "נסיעה לכל נקודה (₪)") + row("travelPerKm", "נסיעה לק״מ במסלול (₪)", 0.1) + row("marginPct", "רווח רצוי (%)") +
       row("vatPct", "מע״מ (%)") + row("weeklyHours", "קיבולת שבועית (שעות)") + row("flatM2", "שטח ממוצע לדירה, מ״ר (לאומדן)") + row("defaultLevels", "קומות בבניין כשאין נתון") + row("flatsPerBuilding", "דירות לבניין באזור מצויר") + row("clusterGapM", "מרחק שמפריד בין מקבצים (מ׳)") + row("clusterFee", "תוספת לכל מקבץ נוסף (₪)") + row("driveKmh", "מהירות מעבר בין מקבצים (קמ״ש)") + "</div>" +
       '<h3>הדפסה – מחיר ליחידה (₪)</h3><table><tr><th>גודל</th><th>צד אחד</th><th>דו צדדי</th></tr>' +
@@ -3002,7 +3050,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
   var wide = function () { return innerWidth >= 900; };
   function custOn(on) {
     CUST = !!on; document.body.classList.toggle("cust", CUST);
-    if (!CUST) { custTop(false); $("sheet").classList.remove("cpage", "ccard"); cst = { step: null }; }
+    if (!CUST) {
+      custTop(false); clearDraw(); $("sheet").classList.remove("cpage", "ccard", "cslim"); cst = { step: null };
+      var cc = camp(); if (cc && cc.cust) { var o = db.campaigns.find(function (x) { return !x.cust; }); db.current = o ? o.id : null; }
+    }
   }
   // the admin's rates (set in ⚙) are the only rates: customers get them from the server
   function applyPublicPricing() { if (mk.pub && mk.pub.pricing && !mk.admin) db.settings = merge(merge(clone(DEFAULT_SETTINGS), db.settings), mk.pub.pricing); }
@@ -3010,7 +3061,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!sb) return Promise.resolve();
     return sb.rpc("fl_public_settings").then(function (r) { if (!r.error && r.data) { mk.pub = r.data; applyPublicPricing(); if (CUST && cst.refresh) cst.refresh(); } });
   }
-  var PRICE_KEYS = ["hourly", "dropsPerHour", "walkKmh", "travelPerPoint", "travelPerKm", "marginPct", "vatPct", "clusterGapM", "clusterFee", "driveKmh", "flatM2", "defaultLevels", "flatsPerBuilding", "print", "paper"];
+  var PRICE_KEYS = ["hourly", "dropsPerHour", "walkKmh", "stopMin", "walkFactor", "travelPerPoint", "travelPerKm", "marginPct", "vatPct", "clusterGapM", "clusterFee", "driveKmh", "flatM2", "defaultLevels", "flatsPerBuilding", "print", "paper"];
   function pushPricing() { // admin only: the server row follows the admin's ⚙ settings
     if (!sb || !me || !mk.admin) return Promise.resolve();
     var pr = {}; PRICE_KEYS.forEach(function (k) { pr[k] = db.settings[k]; });
@@ -3022,7 +3073,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     });
   }
   function pricingInput(T) {
-    return { pts: T.pts.map(function (p) { var g = geoOf(p); return { qty: p.qty || 0, size: p.spec.size, sides: p.spec.sides, paper: p.spec.paper, selfPrint: !!p.spec.selfPrint, geo: !!g, walkKm: g ? g.walkKm : 0, gapKm: g ? g.gapKm : 0, n: g ? g.n : 1, streetKm: p.info && p.info.ok ? p.info.streetKm || 0 : 0 }; }), routeKm: T.route.km };
+    return { pts: T.pts.map(function (p) { var g = geoOf(p); return { qty: p.qty || 0, size: p.spec.size, sides: p.spec.sides, paper: p.spec.paper, selfPrint: !!p.spec.selfPrint, geo: !!g, blds: g ? p.buildings.length : 0, walkKm: g ? g.walkKm : 0, gapKm: g ? g.gapKm : 0, n: g ? g.n : 1, streetKm: p.info && p.info.ok ? p.info.streetKm || 0 : 0 }; }), routeKm: T.route.km };
   }
   function cDraft(make) {
     var c = db.campaigns.find(function (x) { return x.cust && !x.lastOrder; });
@@ -3031,7 +3082,14 @@ svg.leaflet-image-layer.leaflet-interactive path {
     return c || null;
   }
   function cPt(c) { return c ? pointsOf(c.id)[0] || null : null; }
-  function cQty(p) { var c = db.campaigns.find(function (x) { return x.id === p.campaignId; }) || {}, full = Math.max(10, selTotals(p.buildings || []).flats), pct = c.qtyPct || p.qtyPct || 1; return pct === 1 ? full : Math.max(10, Math.round(full * pct / 10) * 10); }
+  function cQty(p) {
+    var c = db.campaigns.find(function (x) { return x.id === p.campaignId; }) || {}, full = Math.max(10, selTotals(p.buildings || []).flats);
+    if (c.qtyN > 0) { // the customer wrote a number: split it between the areas by their size
+      var tot = cAreas(c).reduce(function (s, q) { return s + Math.max(10, selTotals(q.buildings || []).flats); }, 0) || full;
+      return Math.max(1, Math.round(c.qtyN * full / tot));
+    }
+    var pct = c.qtyPct || p.qtyPct || 1; return pct === 1 ? full : Math.max(10, Math.round(full * pct / 10) * 10);
+  }
   function cPage(html, mode) {
     ui.view = "cust"; // so a background refresh of the account screen never pops up over the customer flow
     var s = $("sheet"); s.classList.remove("mini", "tall", "cslim"); s.classList.toggle("cpage", mode === "page"); s.classList.toggle("ccard", mode === "card" || mode === "slim"); if (mode === "slim") s.classList.add("cslim");
@@ -3060,14 +3118,27 @@ svg.leaflet-image-layer.leaflet-interactive path {
     q = q.trim(); if (!q) return [];
     return streets().filter(function (s) { return s.name.indexOf(q) >= 0; }).sort(function (a, b) { return (a.name.indexOf(q) - b.name.indexOf(q)) || b.n - a.n; }).slice(0, 6);
   }
-  function wireSearch(inp, box, pick) {
+  // streets of the ready map first (instant); on the map's own search also any city or street in Israel (OpenStreetMap search)
+  function wireSearch(inp, box, pick, world) {
+    var t = null, seq = 0;
+    function paint(rs, far, q, busy) {
+      var all = rs.concat(far);
+      box.innerHTML = rs.map(function (s, i) { return '<button type="button" data-i="' + i + '">' + esc(s.name) + '<small> · ' + s.n + " בניינים</small></button>"; }).join("") +
+        far.map(function (s, i) { return '<button type="button" data-i="' + (rs.length + i) + '">' + esc(s.name) + (s.sub ? "<small> · " + esc(s.sub) + "</small>" : "") + "</button>"; }).join("") +
+        (busy ? '<div class="sub" style="padding:10px 12px;margin:0">מחפש…</div>' : !all.length && q.length >= 2 ? '<div class="sub" style="padding:10px 12px;margin:0">לא מצאנו. נסו שם של עיר, רחוב או שכונה.</div>' : "");
+      show(box, all.length > 0 || q.length >= 2);
+      box.querySelectorAll("[data-i]").forEach(function (b) { b.onclick = function () { var s = all[+b.dataset.i]; seq++; clearTimeout(t); inp.value = s.name; show(box, false); inp.blur(); pick(s); }; });
+    }
     inp.oninput = function () {
-      var rs = findStreets(inp.value);
-      box.innerHTML = rs.map(function (s, i) { return '<button type="button" data-i="' + i + '">' + esc(s.name) + '<small> · ' + s.n + " בניינים</small></button>"; }).join("");
-      var q = inp.value.trim();
-      if (!rs.length && q.length >= 2) box.innerHTML = '<div class="sub" style="padding:10px 12px;margin:0">לא מצאנו רחוב בשם הזה באילת. נסו חלק מהשם, או פתחו את המפה בלי כתובת.</div>';
-      show(box, rs.length > 0 || q.length >= 2);
-      box.querySelectorAll("[data-i]").forEach(function (b) { b.onclick = function () { var s = rs[+b.dataset.i]; inp.value = s.name; show(box, false); inp.blur(); pick(s); }; });
+      var q = inp.value.trim(), rs = findStreets(q), my = ++seq; clearTimeout(t);
+      if (!world || q.length < 2 || rs.length >= 5) { paint(rs, [], q, false); return; }
+      paint(rs, [], q, true);
+      t = setTimeout(function () {
+        fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=il&accept-language=he&limit=6&q=" + encodeURIComponent(q))
+          .then(function (r) { return r.json(); })
+          .then(function (L) { if (my !== seq) return; paint(rs, (L || []).map(function (x) { var p = String(x.display_name || "").split(","); return { name: p[0].trim(), sub: p.slice(1, 3).join(",").trim(), c: [+x.lat, +x.lon], n: 0 }; }), q, false); })
+          .catch(function () { if (my === seq) paint(rs, [], q, false); });
+      }, 450);
     };
   }
   // residential buildings around a point (for "suggest the buildings near my business")
@@ -3090,7 +3161,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       (mk.admin ? '<button class="link" id="cOper" type="button">חזרה למצב מפעיל</button>' : "") +
       '<p class="sub" style="text-align:center;margin-top:16px">פעילים כרגע באילת</p>';
     cPage(h, "page");
-    $("cGo").onclick = function () { cStart(); };
+    $("cGo").onclick = function () { cMap({}); };
     $("cAcct").onclick = accountView;
     if ($("cCont")) $("cCont").onclick = function () { cMap({}); };
     if ($("cMine")) $("cMine").onclick = cOrders;
@@ -3116,7 +3187,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   /* ---------- step 1: buildings on the map ---------- */
   function custTop(on) {
     show($("cTop"), !!on); show($("cFab"), !!on); cMenu(false); document.body.classList.toggle("cmap", !!on);
-    if (!on) { show($("ctCoach"), false); map.setMinZoom(0); map.doubleClickZoom.enable(); if (cst) cst.editB = false; }
+    if (!on) { if (cFlyMk) { map.removeLayer(cFlyMk); cFlyMk = null; } show($("ctCoach"), false); map.setMinZoom(0); map.doubleClickZoom.enable(); if (cst) cst.editB = false; }
   }
   function cMenu(on) { show($("ctMenu"), !!on); $("ctMore").setAttribute("aria-expanded", !!on); }
   function cAddArea() {
@@ -3204,6 +3275,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (draw && draw.sel.length) pts.push({ qty: Math.max(10, selTotals(draw.sel).flats), spec: cSpec(c), buildings: draw.sel, info: makeInfo(draw.sel), poly: draw.sel[0].poly });
     return pts.length ? totalsOf(pts) : null;
   }
+  var cFlyMk = null; // the flyer's picture standing on the area being chosen
   function custMapCard() {
     if (!CUST || cst.step !== "map" || !draw) return;
     if (cst.editB) { bldEditCard(); return; }
@@ -3211,23 +3283,54 @@ svg.leaflet-image-layer.leaflet-interactive path {
     function hn(n) { return n === 1 ? "בית אחד" : n + " בתים"; }
     var c = cDraft(), areas = pointsOf(c.id), ai = cst.area || 0, nA = Math.max(areas.length, ai + 1);
     var T = selTotals(draw.sel), q = quoteAll(c);
+    var cur = areas[ai], two = c.sides === "two", one = c.oneFlyer !== false, ff = cur ? flyer(cur.flyerId) : null, fb = cur ? flyer(cur.flyerBackId) : null;
+    var tip = wide() ? "לוחצים על בית כדי להוסיף או להסיר" : "נוגעים בבית כדי להוסיף או להסיר";
+    var flyBlock = function () {
+      if (!T.n) return "";
+      var mslot = function (k, f, l) { return '<button type="button" class="cmslot' + (f ? " full" : "") + '" data-mup="' + k + '" aria-label="' + (f ? "החלפת " : "העלאת ") + l + '"><span class="cmth" style="' + (f && f.thumb ? "background-image:url(" + f.thumb + ")" : "") + '">' + (f ? (f.thumb ? "" : "PDF") : IC.up) + "</span><small>" + l + "</small></button>"; };
+      return '<div class="cmfly"><div class="cmside" role="radiogroup" aria-label="צדדים"><button type="button" data-ms="one" aria-pressed="' + !two + '">צד אחד</button><button type="button" data-ms="two" aria-pressed="' + two + '">שני צדדים</button></div>' +
+        '<div class="grow"><small class="sub" style="margin:0 0 4px;display:block">' + (one || nA < 2 ? "הפלייר" : "הפלייר של אזור " + (ai + 1)) + (ff ? "" : " · אפשר גם אחר כך") + '</small><div class="cmslots">' + mslot("f", ff, two ? "קדמי" : "תמונה") + (two ? mslot("b", fb, "אחורי") : "") + "</div></div></div>" +
+        '<input type="file" id="cMFile" accept="image/png,image/jpeg,application/pdf" class="hidden">';
+    };
     var status = draw.loading ? "טוען בתים…" : draw.err ? "השרת לא ענה, מנסה שוב לבד…" : (wide() ? "לוחצים על בית כדי לסמן" : "נוגעים בבית כדי לסמן");
     var h;
     if (cst.adding) {
-      h = '<div class="ctot"><div class="cic">' + IC.house + '</div><div class="grow"><b aria-live="polite">אזור ' + (ai + 1) + (T.n ? " · " + hn(T.n) : "") + "</b><span>" + (T.n ? (T.est ? "כ-" : "") + T.flats + " תיבות דואר" : status) + "</span></div></div>" +
+      h = '<div class="ctot"><div class="cic">' + IC.house + '</div><div class="grow"><b aria-live="polite">אזור ' + (ai + 1) + (T.n ? " · " + hn(T.n) : "") + "</b><span>" + (T.n ? (T.est ? tip : T.flats + " תיבות דואר") : status) + "</span></div></div>" +
         '<div class="cbtns"><button class="btn out" id="cAddX" type="button">ביטול</button><button class="btn" id="cAddOk" type="button"' + (T.n ? "" : " disabled") + ">סיימתי</button></div>";
     } else {
       var allN = 0, allF = 0, allE = T.est; areas.forEach(function (x, k) { if (k !== ai && x.buildings) { var t = selTotals(x.buildings); allN += x.buildings.length; allF += t.flats; allE = allE || t.est; } }); allN += T.n; allF += T.flats;
       h = (nA > 1 ? '<div class="careas" role="tablist" aria-label="אזורים">' + Array.apply(null, Array(nA)).map(function (_, k) {
             var n = k === ai ? T.n : (areas[k] && areas[k].buildings ? areas[k].buildings.length : 0);
             return '<button type="button" role="tab" data-area="' + k + '" aria-selected="' + (k === ai) + '">אזור ' + (k + 1) + " · " + n + "</button>"; }).join("") + "</div>" : "") +
-        '<div class="ctot"><div class="cic">' + IC.house + '</div><div class="grow"><b aria-live="polite">' + (allN ? hn(allN) : "עוד לא נבחרו בתים") + "</b><span>" + (allN ? (allE ? "כ-" : "") + allF + " תיבות דואר" : status) + "</span></div>" +
+        '<div class="ctot"><div class="cic">' + IC.house + '</div><div class="grow"><b aria-live="polite">' + (allN ? hn(allN) : "עוד לא נבחרו בתים") + "</b><span>" + (allN ? (allE ? tip : allF + " תיבות דואר") : status) + "</span></div>" +
         (q ? '<div class="cprice"><b>' + money(q.total) + "</b><span>כולל מע״מ</span></div>" : "") + "</div>" +
+        flyBlock() +
         '<button class="btn" id="cNext" type="button"' + (allN ? "" : " disabled") + ">המשך</button>";
     }
     setView(h);
     if ($("cAddOk")) { $("cAddOk").onclick = function () { cAddDone(true); }; $("cAddX").onclick = function () { cAddDone(false); }; }
     if ($("cNext")) $("cNext").onclick = function () { cSaveSel(); if (cAreas(c).length) cFlyer(); };
+    // the flyer of this area, uploaded right here; its picture stands on the area
+    var mtarget = "f";
+    var mtake = function (file, k) {
+      if (!/^(image\/(png|jpeg)|application\/pdf)$/.test(file.type)) { toast("צריך תמונה (JPG/PNG) או PDF"); return; }
+      uploadFlyer(file).then(function (fid) {
+        if (!fid) return; cSaveSel();
+        var as = cAreas(c), tg = one ? as : [as[Math.min(cst.area || 0, as.length - 1)]];
+        tg.forEach(function (p) { if (k === "f") p.flyerId = fid; else p.flyerBackId = fid; });
+        c.flyerLater = false; save("פלייר הועלה"); cMap({ area: cst.area, keepView: true });
+      });
+    };
+    $("view").querySelectorAll("[data-mup]").forEach(function (b) {
+      b.onclick = function () { mtarget = b.dataset.mup; $("cMFile").value = ""; $("cMFile").click(); };
+      ["dragover", "dragenter"].forEach(function (t) { b.addEventListener(t, function (e) { e.preventDefault(); b.classList.add("drag"); }); });
+      b.addEventListener("dragleave", function () { b.classList.remove("drag"); });
+      b.addEventListener("drop", function (e) { e.preventDefault(); var fs = e.dataTransfer && e.dataTransfer.files; if (fs && fs[0]) mtake(fs[0], b.dataset.mup); });
+    });
+    if ($("cMFile")) $("cMFile").onchange = function () { if (this.files[0]) mtake(this.files[0], mtarget); };
+    $("view").querySelectorAll("[data-ms]").forEach(function (b) { b.onclick = function () { c.sides = b.dataset.ms; save(); custMapCard(); }; });
+    if (cFlyMk) { map.removeLayer(cFlyMk); cFlyMk = null; }
+    if (T.n && !cst.adding) cFlyMk = L.marker(centroid(draw.sel.map(function (b) { return centroid(b.poly); })), { icon: flyerIcon(ai + 1, ff && ff.thumb ? ff.thumb : "", null), interactive: false, keyboard: false }).addTo(map);
     show($("ctMore"), !cst.adding);
     if (!wide()) requestAnimationFrame(function () { $("cFab").style.bottom = ($("sheet").offsetHeight + 24) + "px"; });
     $("view").querySelectorAll("[data-area]").forEach(function (b) { b.onclick = function () { var k = +b.dataset.area; if (k === ai) return; var before = pointsOf(c.id).length; cSaveSel(); if (pointsOf(c.id).length < before && k > ai) k--; cMap({ area: k }); }; });
@@ -3265,7 +3368,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     };
   }
   // the controls on top of the map (customer, step 1)
-  $("ctBack").onclick = function () { if (cst.editB) { cst.editB = false; custMapCard(); return; } if (cst.adding) { cAddDone(false); return; } cSaveSel(); cStart(); };
+  $("ctBack").onclick = function () { if (cst.editB) { cst.editB = false; custMapCard(); return; } if (cst.adding) { cAddDone(false); return; } cSaveSel(); cHome(); };
   $("ctEdit").onclick = function () { cMenu(false); if (!draw || !mk.admin) return; cst.editB = true; bldEditCard(); };
   $("ctUndo").onclick = cUndo;
   $("ctLoc").onclick = function () { geo(function (c) { map.setView(c, 17); }); };
@@ -3286,7 +3389,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   $("ctArea").onclick = function () { cMenu(false); cAddArea(); };
   ["ctAll", "ctFlats"].forEach(function (id) { $(id).addEventListener("click", function () { cMenu(false); }); });
   document.addEventListener("pointerdown", function (e) { if (!$("ctMenu").classList.contains("hidden") && !e.target.closest("#ctMenu,#ctMore")) cMenu(false); });
-  wireSearch($("ctQ"), $("ctRes"), function (s) { map.setView(s.c, 17); });
+  wireSearch($("ctQ"), $("ctRes"), function (s) { map.setView(s.c, 17); $("ctQ").blur(); }, true);
   document.addEventListener("keydown", function (e) { if (CUST && cst.step === "map" && (e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z") && !/INPUT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName)) { e.preventDefault(); cUndo(); } });
 
   /* ---------- step 2: flyer, quantity, date ----------
@@ -3313,9 +3416,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var rows = [
       ["print", "הדפסה", c.selfPrint ? "יש לי פליירים מודפסים" : "אנחנו מדפיסים", [["us", "אנחנו מדפיסים", "כלול במחיר"], ["self", "יש לי פליירים מודפסים", "המחיר בלי הדפסה. נתאם איתך איסוף"]], function (v) { return (v === "self") === !!c.selfPrint; }],
       ["sides", "צדדים", two ? "דו צדדי" : "צד אחד", [["one", "צד אחד", "תמונה אחת"], ["two", "דו צדדי", "שתי תמונות: קדמי ואחורי"]], function (v) { return (v === "two") === two; }],
-      ["qty", "כמות", rq(pct) + " פליירים", [[1, rq(1) + " · כל התיבות", "מומלץ: פלייר לכל דירה"], [0.8, rq(0.8) + " · רוב התיבות", ""], [0.5, rq(0.5) + " · חצי", "לניסיון"]], function (v) { return v === pct; }],
+      ["qty", "כמות להדפסה", (c.qtyN > 0 ? c.qtyN : "כ-" + rq(1)) + " פליירים", [[1, "כ-" + rq(1) + " · הערכה", "לפי גודל הבניינים. מספר התיבות האמיתי לא ידוע עד שבודקים"], ["x", "מספר אחר", "כותבים כמה פליירים להדפיס"]], function (v) { return v === "x" ? c.qtyN > 0 : !(c.qtyN > 0); }],
       ["due", "מועד", "עד " + dueLabel(c.due), [[d3, "תוך 3 ימים", dueLabel(d3)], [fri, "עד יום שישי", dueLabel(fri)], ["x", "תאריך אחר", ""]], function (v) { return v === "x" ? custom : v === c.due; }]
     ];
+    if (c.selfPrint) rows = rows.filter(function (r) { return r[0] !== "qty"; });
     var h = cHead("הפלייר", areas.reduce(function (s, p) { return s + p.buildings.length; }, 0) + " בניינים" + (areas.length > 1 ? " ב-" + areas.length + " אזורים" : "") + ' · <button class="link" id="cEditB" type="button" style="padding:0">עריכה</button>', true, 2);
     if (areas.length > 1) h += '<label class="ccheck" style="margin:0 0 10px"><input type="checkbox" id="cOne"' + (one ? " checked" : "") + "> פלייר אחד לכל האזורים</label>";
     if (one) h += '<div class="cslots">' + slots("all", areas[0]) + "</div>";
@@ -3326,7 +3430,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         var open = flyerOpen === r[0];
         return '<button class="cset" type="button" data-open="' + r[0] + '" aria-expanded="' + open + '"><span>' + r[1] + "</span><b>" + esc(r[2]) + "</b><i>" + (open ? "סגירה" : "שינוי") + "</i></button>" +
           (open ? '<div class="copts">' + r[3].map(function (o) { return '<button type="button" data-' + r[0] + '="' + o[0] + '" aria-pressed="' + r[4](o[0]) + '">' + esc(o[1]) + (o[2] ? "<small>" + esc(o[2]) + "</small>" : "") + "</button>"; }).join("") +
-            (r[0] === "due" ? '<input type="date" id="cDate" class="field' + (custom ? "" : " hidden") + '" min="' + addDays(2) + '" value="' + c.due + '" aria-label="תאריך אחר">' : "") + "</div>" : "");
+            (r[0] === "qty" ? '<input type="number" id="cQtyN" class="field' + (c.qtyN > 0 ? "" : " hidden") + '" min="10" max="100000" inputmode="numeric" placeholder="כמה פליירים?" value="' + (c.qtyN || "") + '" aria-label="כמות פליירים">' : "") + (r[0] === "due" ? '<input type="date" id="cDate" class="field' + (custom ? "" : " hidden") + '" min="' + addDays(2) + '" value="' + c.due + '" aria-label="תאריך אחר">' : "") + "</div>" : "");
       }).join("") + "</div>" +
       '<p class="sub" id="cFMsg" style="color:var(--bad);margin-top:8px" role="alert"></p>' +
       '<div class="cfoot"><div class="grow"><b class="cbigp">' + money(T.total) + '</b><div class="sub" style="margin:0">כולל מע״מ' + (c.selfPrint ? " · בלי הדפסה" : ", הדפסה וחלוקה") + '</div></div><button class="btn" id="cNext2" type="button">המשך</button></div>';
@@ -3360,7 +3464,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var done = function () { flyerOpen = null; save(); cFlyer(); };
     $("view").querySelectorAll("[data-print]").forEach(function (b) { b.onclick = function () { c.selfPrint = b.dataset.print === "self"; done(); }; });
     $("view").querySelectorAll("[data-sides]").forEach(function (b) { b.onclick = function () { c.sides = b.dataset.sides; done(); }; });
-    $("view").querySelectorAll("[data-qty]").forEach(function (b) { b.onclick = function () { c.qtyPct = +b.dataset.qty; done(); }; });
+    $("view").querySelectorAll("[data-qty]").forEach(function (b) { b.onclick = function () { if (b.dataset.qty === "x") { show($("cQtyN"), true); $("cQtyN").focus(); return; } c.qtyN = 0; c.qtyPct = 1; done(); }; });
+    if ($("cQtyN")) $("cQtyN").onchange = function () { var v = parseInt(this.value, 10); if (v >= 10 && v <= 100000) { c.qtyN = v; done(); } else toast("בין 10 ל-100,000"); };
     $("view").querySelectorAll("[data-due]").forEach(function (b) { b.onclick = function () { if (b.dataset.due === "x") { show($("cDate"), true); $("cDate").focus(); return; } c.due = b.dataset.due; done(); }; });
     if ($("cDate")) $("cDate").onchange = function () { if (this.value && this.value >= addDays(2)) { c.due = this.value; done(); } else toast("לפחות יומיים מהיום"); };
     $("cNext2").onclick = function () {
@@ -3552,7 +3657,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       cPage(h, "page");
       onBack(cHome);
       if ($("cCont")) $("cCont").onclick = function () { cMap({}); };
-      $("cNewO").onclick = cStart;
+      $("cNewO").onclick = function () { cMap({}); };
       $("view").querySelectorAll("[data-reload]").forEach(function (a) { a.onclick = function () { setTimeout(function () { location.reload(); }, 50); }; });
       $("view").querySelectorAll("[data-again]").forEach(function (b) { b.onclick = function () { cAgain(b.dataset.again); }; });
     });
@@ -3583,7 +3688,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   // newer version published? reload once, so a phone never keeps running an old copy
   (function () {
-    var BUILD = "1796596863";
+    var BUILD = "1796605682";
     try {
       fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
         var m = t.match(/var BUILD = "(\d+)"/);
