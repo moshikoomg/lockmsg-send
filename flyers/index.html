@@ -926,6 +926,30 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #view.cin-anim > * { animation: cIn .22s ease-out both; }
   @keyframes cIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { #view.cin-anim > * { animation: none; } }
+  .cminb { height: 6px; border-radius: 9px; background: #E8EBF2; overflow: hidden; margin-top: 8px; } .cminb i { display: block; height: 100%; background: var(--brand); border-radius: 9px; }
+  .cbump { background: var(--brand) !important; color: #fff !important; border: 0 !important; font: 800 13px/1 Rubik, sans-serif !important; padding: 5px 8px !important; border-radius: 99px !important; box-shadow: 0 4px 12px rgba(20,27,46,.25) !important; }
+  .cbump:before { display: none !important; }
+  .cqty { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 14px 0 6px; }
+  .cqty button { width: 52px; height: 52px; border-radius: 16px; border: 1px solid var(--line); background: #fff; font-size: 26px; font-weight: 700; }
+  .cqty b { font-size: 34px; min-width: 60px; text-align: center; }
+  .rnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200; background: #fff; border-top: 1px solid var(--line); padding: 6px 10px calc(4px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 4px; box-shadow: 0 -6px 18px rgba(20,27,46,.06); }
+  .rsw { display: flex; align-self: center; background: var(--chip); border-radius: 99px; padding: 3px; }
+  .rsw button { border: 0; background: none; padding: 5px 16px; border-radius: 99px; font-weight: 700; font-size: 13px; color: var(--muted); }
+  .rsw button[aria-pressed="true"] { background: var(--brand); color: #fff; }
+  .rtabs { display: flex; }
+  .rtabs button { flex: 1; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 0; min-height: 50px; }
+  .rtabs button[aria-current="page"] { color: var(--brand); }
+  .rtabs svg { width: 22px; height: 22px; }
+  body.rnav-on .sheet.cpage { padding-bottom: 140px !important; }
+  @media (min-width: 900px) { .rnav { left: auto; right: 16px; bottom: 16px; width: 420px; border-radius: 0 0 22px 22px; } }
+  .msgs { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; padding: 2px; }
+  .msg { background: var(--chip); border-radius: 14px; padding: 8px 11px; align-self: flex-start; max-width: 85%; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+  .msg.me { background: #EEF1F8; align-self: flex-end; }
+  .msg small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+  .qlist { margin: 6px 0 0; padding-inline-start: 18px; font-size: 14px; line-height: 1.6; }
+  .tflyers { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .tflyers a { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--brand); font-weight: 600; text-decoration: none; }
+  .tflyers span { width: 64px; height: 84px; border-radius: 8px; border: 1px solid var(--line); background: #EEF1F8 center/cover no-repeat; display: grid; place-items: center; color: var(--muted); }
   .adot { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font: 800 12px/1 Rubik, sans-serif; vertical-align: middle; margin-inline-end: 6px; flex: none; }
   .careas button { display: inline-flex; align-items: center; }
   .cmfly { display: flex; align-items: flex-end; gap: 12px; margin: 10px 0 6px; }
@@ -991,6 +1015,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   <div id="ctRes" class="cres hidden"></div>
   <div class="ccoach hidden" id="ctCoach" role="dialog" aria-label="הסבר קצר"><span id="ctCoachTxt"></span><button id="ctGot" type="button">הבנתי</button></div>
 </div>
+<nav class="rnav hidden" id="rnav" aria-label="תפריט"></nav>
 <div class="cfab hidden" id="cFab">
   <button class="cico" id="ctLoc" type="button" aria-label="המיקום שלי"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#141B2E" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="#141B2E"/></svg></button>
   <span style="flex:1"></span>
@@ -1042,6 +1067,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
     flatM2: 90,             // picked buildings without a flats count: footprint × floors ÷ this (estimate)
     defaultLevels: 4,       // floors when the map doesn't say
     clusterGapM: 150,       // buildings farther apart than this form a separate cluster
+    tier1: 30, tier2: 23, tier3: 20, // customer price per unit in a cluster: first, second, third and on (incl. VAT, printing and distribution)
+    houseGroup: 6,          // private houses: this many in one cluster count as one unit
+    bigFlyers: 40,          // a building with more flyers than this counts as two units
+    minOrder: 85,           // minimum order (₪ incl. VAT)
     clusterFee: 15,         // ₪ for every extra cluster (getting there)
     driveKmh: 25,           // moving between clusters
     print: {                // ₪ per unit
@@ -1138,6 +1167,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         (mk.admin ? '<button class="btn" id="aAdmin" type="button">🛠 ניהול המרקטפלייס</button><button class="btn out" id="aMode" type="button">' + (CUST ? "מעבר למצב מפעיל" : "תצוגת לקוח") + "</button>" : "") +
         '<div class="infobox">הקמפיינים נשמרים בענן ונפתחים בכל מכשיר שמתחברים בו עם אותו מייל.' + (cloudState ? "<br><b>" + esc(cloudState) + "</b>" : "") + "</div>" +
         '<button class="btn out" id="aBack" type="button">חזרה</button><button class="link bad" id="aOut" type="button">התנתקות</button>');
+      if (CUST) rnav(ROLE === "dist" ? "prof" : "acct");
       $("aMy").onclick = function () { if (CUST) cOrders(); else myOrdersView(); };
       if ($("aMode")) $("aMode").onclick = function () { if (CUST) { custOn(false); renderCampaign(); renderPoints(true); } else { custOn(true); cHome(); } }; $("aBoard").onclick = boardView; if ($("aAdmin")) $("aAdmin").onclick = function () { mAdminView("orders"); };
       $("aOut").onclick = function () { sb.auth.signOut().then(function () { me = null; mk.admin = false; acctMark(); toast("התנתקת"); custOn(true); cHome(); }); };
@@ -1334,7 +1364,37 @@ svg.leaflet-image-layer.leaflet-interactive path {
     return { ids: out.map(function (p) { return p.id; }), km: km };
   }
   function campaignTotals(cid) { return totalsOf(pointsOf(cid)); }
+  /* Marketplace price (customer orders): units in clusters, the first unit of each cluster the dearest.
+     A unit = one residential building (two if it gets more than bigFlyers flyers) or houseGroup private houses.
+     Includes printing (A6) and distribution, incl. VAT. The distributor gets it minus the platform's commission. */
+  function kindOf(b) {
+    var r = bldReg[b.id]; if (r && (r.kind === "house" || r.kind === "building")) return r.kind;
+    if (b.manual) return "building";
+    if (HOUSE.test(b.kind || "")) return "house";
+    if (/^(apartments|residential|dormitory)$/.test(b.kind || "")) return "building";
+    return areaM2(b.poly) < 170 && (!b.levels || b.levels <= 2) ? "house" : "building";
+  }
+  function bQty(b) { if (b.q > 0) return b.q; var r = bldReg[b.id]; return r && r.flats > 0 && kindOf(b) === "building" ? r.flats : 1; }
+  function isCustPts(pts) { var c = pts[0] && db.campaigns.find(function (x) { return x.id === pts[0].campaignId; }); return !!(c && c.cust) || (CUST && pts.length && pts.every(function (p) { return p.buildings && p.buildings.length; })); }
+  function tierPrice(units) { var S = db.settings; return units < 1 ? 0 : (+S.tier1 || 30) + (units > 1 ? (+S.tier2 || 23) : 0) + Math.max(0, units - 2) * (+S.tier3 || 20); }
+  function tierQuote(pts) {
+    var S = db.settings, hg = Math.max(1, +S.houseGroup || 6), big = +S.bigFlyers || 40, all = [];
+    pts.forEach(function (p) { (p.buildings || []).forEach(function (b) { all.push(b); }); });
+    var cls = all.length ? clusterize(all) : [], total = 0, units = 0, qty = 0, out = [];
+    cls.forEach(function (g) {
+      var bu = 0, h = 0;
+      g.items.forEach(function (b) { var q = bQty(b); qty += q; if (kindOf(b) === "house") h++; else bu += q > big ? 2 : 1; });
+      var u = bu + Math.ceil(h / hg); units += u; total += tierPrice(u); out.push({ b: bu, h: h });
+    });
+    var vat = +S.vatPct || 18, full = units * (+S.tier1 || 30);
+    return { clusters: out, units: units, qty: qty, total: total, savings: Math.max(0, full - total), min: +S.minOrder || 0, vat: vat };
+  }
   function totalsOf(pts) {
+    if (pts.length && isCustPts(pts)) {
+      var tq = tierQuote(pts), bv = tq.total / (1 + tq.vat / 100);
+      pts.forEach(function (p) { p.qty = (p.buildings || []).reduce(function (s, b) { return s + bQty(b); }, 0); });
+      return { pts: pts, qty: tq.qty, print: 0, labor: 0, travel: 0, hours: 0, cost: 0, profit: 0, beforeVat: bv, vat: tq.total - bv, total: tq.total, route: { ids: [], km: 0 }, tier: tq };
+    }
     var S = db.settings, print = 0, labor = 0, travel = 0, hours = 0, qty = 0;
     pts.forEach(function (p) { var c = pointCost(p); print += c.print; labor += c.labor; travel += c.travel; hours += c.hours; qty += p.qty || 0; });
     var route = routeOrder(pts); travel += route.km * 2 * (+S.travelPerKm || 0); // there and back between points
@@ -1560,7 +1620,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function lockOf(b) { if (!b || b.manual) return null; var r = bldReg[b.id]; if (r) return r.status && r.status !== "ok" ? r.status : null; return b.flats === 0 ? "nonres" : null; }
   function loadReg() {
     if (!sb) return Promise.resolve(); regLoaded = true;
-    return sb.from("fl_buildings").select("id,flats,status,note").then(function (r) {
+    return sb.from("fl_buildings").select("*").then(function (r) {
       if (r.error || !r.data) { regLoaded = false; return; }
       bldReg = {}; r.data.forEach(function (x) { bldReg[x.id] = x; });
       Object.keys(bldShapes).forEach(function (id) { var b = bldAll[id]; if (b) bldShapes[id].setStyle(styleFor(b)); });
@@ -1599,6 +1659,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!draw || draw.mode !== "bld") return;
     if (CUST && cst.editB && !fromPaint) { bldEdit(b); return; }
     if (CUST && !isSel(b.id) && lockOf(b)) { if (!fromPaint) toast("אי אפשר לבחור: " + LOCK_TXT[lockOf(b)]); return; }
+    if (CUST && !isSel(b.id)) draw.lastB = b;
     if (draw.addMissing && !fromPaint) { hint("כאן כבר יש בניין במפה – נוגעים בו כדי לסמן"); return; }
     if (draw.paint && !fromPaint) return;
     var i = draw.sel.findIndex(function (x) { return x.id === b.id; });
@@ -1832,6 +1893,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (last && Math.abs(p.px[0] - last.px[0]) + Math.abs(p.px[1] - last.px[1]) < 3) return;
     stroke.pts.push(p);
     if (!stroke.moved && Math.abs(p.px[0] - stroke.pts[0].px[0]) + Math.abs(p.px[1] - stroke.pts[0].px[1]) > 10) stroke.moved = true;
+    if (stroke.defer) { if (!stroke.moved) return; stroke.defer = false; bldsNear(stroke.pts[0].ll, 0).forEach(apply); }
     if (stroke.line) stroke.line.addLatLng(p.ll);
     else if (stroke.moved) stroke.line = L.polyline(stroke.pts.map(function (q) { return q.ll; }), { color: draw.erase ? "#C2412D" : "#E3262B", weight: 6, opacity: 0.7, lineCap: "round", lineJoin: "round", interactive: false }).addTo(map);
     // dashed line back to the start: shows the area that will be taken when you lift the finger
@@ -1860,7 +1922,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (st.close) map.removeLayer(st.close);
     if (cancel) { st.changed.forEach(function (b) { toggleBld(b, true); }); return; }
     if (!st.moved) {
-      if (draw.smart) { if (!st.changed.length && st.b0) toggleBld(st.b0, true); return; }
+      if (draw.smart) { if (st.defer && st.b0) { cst.qtyB = st.b0.id; custMapCard(); return; } if (!st.changed.length && st.b0) toggleBld(st.b0, true); return; }
       // a tap: in ✍️ סימון a tap on a selected building unselects it (quick fix for one building)
       if (st.b0 && st.was && !draw.erase) { toggleBld(st.b0, true); return; }
       if (!st.changed.length) hint(cellLoaded(st.pts[0].ll) ? "אין כאן בניין במפה · בניין שחסר במפה: ״✏️ בניין חסר״" : "הבניינים כאן עוד נטענים – רגע ונוגעים שוב");
@@ -1897,6 +1959,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (e.target.closest && e.target.closest(".leaflet-marker-icon")) return; // corner handles of a manual building
     stroke = { id: e.pointerId, action: null, pts: [], changed: [], moved: false, line: null, snap: draw.sel.slice() };
     var b0 = (draw.smart && draw.smartB) || bldAt(L.latLng(evLL(e).ll)); stroke.b0 = b0; stroke.was = b0 ? isSel(b0.id) : false;
+    if (draw.smart && stroke.was) stroke.defer = true; // wait: a tap opens the building, a drag removes
     paintAt(e);
   });
   mc.addEventListener("pointermove", function (e) { if (stroke && e.pointerId === stroke.id) paintAt(e); });
@@ -1932,7 +1995,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function finishBuildings() {
     clearHandles();
-    var sel = draw.sel.map(function (b) { return { id: b.id, poly: b.poly.map(function (q) { return q.slice(); }), flats: b.flats, est: b.est, kind: b.kind, levels: b.levels || null, override: b.override != null ? b.override : null, manual: !!b.manual, street: b.street || "" }; });
+    var sel = draw.sel.map(function (b) { return { id: b.id, q: b.q > 0 ? b.q : undefined, poly: b.poly.map(function (q) { return q.slice(); }), flats: b.flats, est: b.est, kind: b.kind, levels: b.levels || null, override: b.override != null ? b.override : null, manual: !!b.manual, street: b.street || "" }; });
     // walking distance between the buildings (nearest next), so far-apart buildings cost their walk
     var cs = sel.map(function (b) { return centroid(b.poly); }), left = cs.slice(1), cur = cs[0], m = 0;
     while (left.length) { var bi = 0, bd = Infinity; left.forEach(function (c, i) { var d = dist(cur, c); if (d < bd) { bd = d; bi = i; } }); m += bd; cur = left.splice(bi, 1)[0]; }
@@ -2106,7 +2169,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         '<div class="acts"><button class="link" data-a="edit" data-id="' + p.id + '">עריכה</button><button class="link" data-a="dup" data-id="' + p.id + '">שכפול</button>' +
         '<button class="link" data-a="run" data-id="' + p.id + '">ביצוע</button><button class="link bad" data-a="del" data-id="' + p.id + '">מחיקה</button></div></div>';
     });
-    var bt = new Date(+"1796610539" * 1000 || Date.now());
+    var bt = new Date(+"1796614531" * 1000 || Date.now());
     if (T.pts.length) {
       h += '<div class="summary">' +
         line("סך פליירים", T.qty.toLocaleString("he-IL")) + line("נקודות הפצה", T.pts.length) +
@@ -2317,9 +2380,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
         p: T.pts.map(function (p) {
           var e = { n: p.name || "", q: p.qty || 0, s: p.spec.size + (p.spec.sides === "two" ? " דו״צ" : ""), f: p.flyerId in fidx ? fidx[p.flyerId] : -1 };
           if (p.buildings && p.buildings.length) {
-            var ids = [], man = [];
-            p.buildings.forEach(function (b) { var m = /^([wr])(\d+)$/.exec(b.id); if (m && !b.manual && bldAll[b.id]) ids.push(m[1] === "w" ? +m[2] : -m[2]); else man.push([encPoly(b.poly), flatsOf(b), b.street || ""]); });
+            var ids = [], man = [], qy = {};
+            p.buildings.forEach(function (b) { var m = /^([wr])(\d+)$/.exec(b.id); if (m && !b.manual && bldAll[b.id]) { var v = m[1] === "w" ? +m[2] : -m[2]; ids.push(v); qy[v] = bQty(b); } else man.push([encPoly(b.poly), b.q > 0 ? b.q : flatsOf(b), b.street || ""]); });
             ids.sort(function (a, b) { return a - b; }); e.b = ids.map(function (v, i) { return i ? v - ids[i - 1] : v; }); if (man.length) e.m = man;
+            if (ids.some(function (v) { return qy[v] !== 1; })) e.bq = ids.map(function (v) { return qy[v]; }); // flyers per building, when not one each
             if (opt.streets) e.t = streetsOf(p.buildings).map(function (r) { return [r.name, r.n, r.flats]; });
           } else e.g = encPoly(p.poly);
           return e;
@@ -2369,7 +2433,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function decodePoints(o) {
     return o.p.map(function (e, pi) {
       var bs = [];
-      if (e.b) { var v = 0; e.b.forEach(function (d) { v += d; var b = bldAll[(v < 0 ? "r" : "w") + Math.abs(v)]; if (b) bs.push(b); }); }
+      if (e.b) { var v = 0; e.b.forEach(function (d, k) { v += d; var b = bldAll[(v < 0 ? "r" : "w") + Math.abs(v)]; if (b) bs.push(e.bq ? Object.assign({}, b, { q: e.bq[k] }) : b); }); }
       (e.m || []).forEach(function (m, k) { bs.push({ id: "m" + k, poly: decPoly(m[0]), override: m[1], street: m[2], manual: true }); });
       return { e: e, bs: bs, poly: e.g ? decPoly(e.g) : null, pi: pi };
     });
@@ -2583,6 +2647,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!pub.is_customer && pub.claimable) h += me ? '<button class="btn out" id="claim" type="button">זו ההזמנה שלי</button>' : '<button class="btn out" id="loginC" type="button">התחברות כדי לאשר ולדרג</button>';
     var cp = (pub.campaign && pub.campaign.pts) || [];
     if ((pub.is_customer || mk.admin) && cp.length && ["quoting", "received", "awaiting_assign", "accepted"].indexOf(pub.status) >= 0) h += '<div id="cOFly"></div>';
+    if ((pub.is_customer || mk.admin) && pub.status !== "cancelled") h += '<h3>' + (pub.distributor ? "הודעות עם המחלק" : "הודעות") + '</h3><div id="oMsg"></div>';
     if (!mk.admin) h += '<button class="btn out" id="cAskT" type="button">יש לי שאלה</button>';
     h += "<h3>היסטוריה</h3>" + pub.events.filter(function (e) { return e.kind !== "decline"; }).map(function (e) {
       var w = { flyer: "הפלייר הועלה", offer: "התקבלה הצעת מחיר", offer_accepted: "נבחרה הצעה", customer_paid: "הלקוח סימן ששילם", payment: "התשלום אושר", issue: "דווחה בעיה", dispute: "הלקוח דיווח על בעיה", resolved: "הבעיה טופלה", customer_approved: "הלקוח אישר", rated: "דורג", payout: "התשלום למחלק שוחרר", assign: "שובץ מחלק" }[e.kind] || STEP_NAME[e.status] || e.status;
@@ -2600,6 +2665,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if ($("cAskT")) $("cAskT").onclick = function () { cAsk(pub.code); };
     if ($("cOffers")) cOffersView(pub);
     if ($("cOFly")) cOrderFlyers(pub);
+    if ($("oMsg")) msgBox(pub.id, $("oMsg"), pub.distributor ? "כותבים למחלק ולנו…" : "כותבים לנו…");
     if ($("rate")) $("rate").querySelectorAll("[data-s]").forEach(function (b) { b.onclick = function () { sb.rpc("fl_rate", { p_order: pub.id, p_stars: +b.dataset.s, p_text: $("rateTxt").value.trim() || null }).then(function (r) { if (r.error) toast(rpcErr(r.error)); else { toast("תודה על הדירוג"); $("rate").querySelectorAll("[data-s]").forEach(function (x) { x.setAttribute("aria-pressed", +x.dataset.s <= +b.dataset.s); }); } }); }; });
     if ($("claim")) $("claim").onclick = function () { sb.rpc("fl_claim_order", { p_code: pub.code }).then(function (r) { if (r.data) location.reload(); else toast("המייל שלך לא תואם למייל שבהזמנה"); }); };
     if ($("loginC")) $("loginC").onclick = function () { document.body.classList.remove("viewer"); show($("top"), true); accountView(); };
@@ -2674,16 +2740,19 @@ svg.leaflet-image-layer.leaflet-interactive path {
       print_mode: mode, print_partner: $("dPartner").value.trim() || null, print_days: +$("dPd").value || 0, dist_days: +$("dDd").value || 1, max_parallel: Math.max(1, +$("dMax").value || 1) };
   }
   function wireMode() { $("dMode").querySelectorAll("button").forEach(function (b) { b.onclick = function () { $("dMode").querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); }); }; }); }
-  function boardView() {
+  function boardView(tab) {
+    tab = tab || "open";
     if (!me) return needLogin();
     ui = { view: "board" }; $("sheet").classList.remove("mini"); $("sheet").classList.add("tall");
-    setView('<p class="sub">טוען…</p>');
+    if (CUST) { clearDraw(); custTop(false); pointLayer.clearLayers(); cst = { step: "board" }; $("sheet").classList.remove("ccard", "cslim", "tall"); $("sheet").classList.add("cpage"); }
+    setView('<p class="sub">טוען…</p>'); if (CUST) rnav(tab);
     mkLoad().then(function () {
       if (!mk.dist) {
         setView("<h2>הצטרפות כמחלק</h2><p class=\"sub\">מחלק מקבל הזמנות באזור שלו ואחראי להן מקצה לקצה: הדפסה, איסוף וחלוקה.</p>" + distForm({}) +
           (mk.admin ? '<div class="infobox">כמנהל, הפרופיל שלך מאושר מיד.</div>' : '<div class="infobox">אחרי ההרשמה המנהל מאשר את הפרופיל.</div>') +
-          '<p class="sub" id="dMsg"></p><button class="btn" id="dSave" type="button">שמירה</button><button class="btn out" id="dBack" type="button">חזרה</button>');
-        wireMode(); $("dBack").onclick = accountView;
+          '<p class="sub" id="dMsg"></p><button class="btn" id="dSave" type="button">שמירה</button>' + (CUST ? "" : '<button class="btn out" id="dBack" type="button">חזרה</button>'));
+        if (CUST) rnav(tab);
+        wireMode(); if ($("dBack")) $("dBack").onclick = accountView;
         $("dSave").onclick = function () {
           var v = readDist(); if (!v.name) { $("dMsg").textContent = "חסר שם"; return; }
           v.user_id = me.id; v.status = mk.admin ? "active" : "pending";
@@ -2693,7 +2762,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       }
       var d = mk.dist;
       Promise.all([
-        sb.from("fl_orders").select("id,code,status,on_hold,qty,requested_date,distributor_payout,campaign,distributor_id,job_code,business_name").order("requested_date", { ascending: true }),
+        sb.from("fl_orders").select("id,code,status,on_hold,qty,requested_date,distributor_payout,payout_status,campaign,distributor_id,job_code,business_name").order("requested_date", { ascending: true }),
         sb.from("fl_ratings").select("stars").eq("distributor_id", d.id),
         sb.from("fl_order_events").select("order_id,status,at").eq("status", "distributed")
       ]).then(function (rs) {
@@ -2702,24 +2771,56 @@ svg.leaflet-image-layer.leaflet-interactive path {
         var stars = (rs[1].data || []).map(function (r) { return r.stars; }), avg = stars.length ? (stars.reduce(function (a, b) { return a + b; }, 0) / stars.length).toFixed(1) : null;
         var distAt = {}; (rs[2].data || []).forEach(function (e) { distAt[e.order_id] = e.at; });
         var timed = doneO.filter(function (o) { return distAt[o.id] && o.requested_date; }), onTime = timed.filter(function (o) { return distAt[o.id].slice(0, 10) <= o.requested_date; }).length;
-        var h = '<div class="cbar"><div class="grow"><b class="ct">לוח מחלק · ' + esc(d.name) + '</b><div class="sub">' + (d.status === "pending" ? "⏳ ממתין לאישור המנהל" : d.status === "paused" ? "מושהה" : (d.available ? "🟢 זמין להזמנות" : "⚪ לא זמין")) + "</div></div>" +
-          '<button class="link" id="dEdit" type="button">פרופיל</button></div>' +
-          '<div class="stats"><div class="stat"><b>' + doneO.length + '</b><span>הושלמו</span></div><div class="stat"><b>' + (avg || "חדש") + '</b><span>דירוג' + (stars.length ? " (" + stars.length + ")" : "") + '</span></div><div class="stat"><b>' + (timed.length ? Math.round(onTime / timed.length * 100) + "%" : "–") + "</b><span>בזמן</span></div></div>" +
-          (d.status === "active" ? '<button class="btn small out" id="dAvail" type="button" style="width:100%">' + (d.available ? "⚪ להפסיק לקבל הזמנות" : "🟢 זמין להזמנות") + "</button>" : "");
-        h += "<h3>המשימות שלי (" + active.length + "/" + d.max_parallel + ")</h3>" + (active.length ? active.map(function (o) { return orderCard(o, "work"); }).join("") : '<p class="sub">אין משימות פעילות</p>');
-        if (d.status === "active" && d.available) h += "<h3>הזמנות חדשות</h3>" + (open.length ? open.map(function (o) { return orderCard(o, "offer"); }).join("") : '<p class="sub">אין כרגע הזמנות פנויות</p>');
-        if (d.status === "active" && d.available) h += '<h3>בקשות להצעת מחיר</h3><div id="dQuotes"><p class="sub">טוען…</p></div>';
-        h += '<button class="btn out" id="dBack" type="button">חזרה</button>';
-        setView(h);
-        if ($("dQuotes")) quotesView();
-        $("dBack").onclick = accountView;
-        $("dEdit").onclick = function () { distEdit(d); };
-        if ($("dAvail")) $("dAvail").onclick = function () { sb.from("fl_distributors").update({ available: !d.available }).eq("id", d.id).then(function () { boardView(); }); };
+        if (tab === "prof") { distEdit(d); return; }
+        var head = '<div class="cbar"><div class="grow"><b class="ct">' + esc(d.name) + '</b><div class="sub">' + (d.status === "pending" ? "⏳ ממתין לאישור המנהל" : d.status === "paused" ? "מושהה" : (d.available ? "🟢 זמין למשימות" : "⚪ לא זמין")) + "</div></div></div>";
+        var h = "";
+        if (tab === "open") {
+          h = head + (d.status === "active" ? '<button class="btn small out" id="dAvail" type="button" style="width:100%">' + (d.available ? "⚪ להפסיק לקבל משימות" : "🟢 זמין למשימות") + "</button>" : "") +
+            "<h3>משימות פתוחות</h3>" + (d.status !== "active" ? '<p class="sub">אחרי שהמנהל יאשר את הפרופיל יופיעו כאן משימות.</p>' : !d.available ? '<p class="sub">סמנו ״זמין למשימות״ כדי לראות משימות.</p>' : open.length ? open.map(function (o) { return orderCard(o, "offer"); }).join("") : '<p class="sub">אין כרגע משימות פתוחות. משימה חדשה תופיע כאן.</p>');
+        } else if (tab === "mine") {
+          h = head + "<h3>בעבודה (" + active.length + "/" + d.max_parallel + ")</h3>" + (active.length ? active.map(function (o) { return orderCard(o, "work"); }).join("") : '<p class="sub">אין משימות בעבודה</p>') +
+            (doneO.length ? "<h3>הושלמו</h3>" + doneO.slice(-10).reverse().map(function (o) { return orderCard(o, "work"); }).join("") : "");
+        } else {
+          var paid = doneO.filter(function (o) { return o.payout_status === "paid"; }), due = doneO.filter(function (o) { return o.payout_status !== "paid"; });
+          var sum = function (L) { return L.reduce(function (x, o) { return x + (+o.distributor_payout || 0); }, 0); };
+          h = '<h2 style="margin-top:0">הכנסות</h2><div class="stats"><div class="stat"><b>' + money(sum(paid)) + '</b><span>שולם לך</span></div><div class="stat"><b>' + money(sum(due)) + '</b><span>ממתין לתשלום</span></div><div class="stat"><b>' + money(sum(active)) + "</b><span>בעבודה</span></div></div>" +
+            '<div class="stats"><div class="stat"><b>' + doneO.length + '</b><span>הושלמו</span></div><div class="stat"><b>' + (avg || "חדש") + '</b><span>דירוג' + (stars.length ? " (" + stars.length + ")" : "") + '</span></div><div class="stat"><b>' + (timed.length ? Math.round(onTime / timed.length * 100) + "%" : "–") + "</b><span>בזמן</span></div></div>" +
+            (doneO.length ? "<h3>לפי משימה</h3>" + doneO.slice().reverse().map(function (o) { return '<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span class="grow">' + esc(o.business_name || "משימה") + ' <small class="sub">' + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "") + "</small></span><b>" + money(o.distributor_payout) + '</b><small class="sub" style="margin-inline-start:8px">' + (o.payout_status === "paid" ? "שולם" : "ממתין") + "</small></div>"; }).join("") : '<p class="sub">עוד אין משימות שהושלמו</p>');
+        }
+        if (!CUST) h += '<button class="btn out" id="dBack" type="button">חזרה</button>';
+        setView(h); if (CUST) rnav(tab);
+        if ($("dBack")) $("dBack").onclick = accountView;
+        if ($("dAvail")) $("dAvail").onclick = function () { sb.from("fl_distributors").update({ available: !d.available }).eq("id", d.id).then(function () { boardView(tab); }); };
+        $("view").querySelectorAll("[data-task]").forEach(function (b) { b.onclick = function () { var o = open.find(function (x) { return x.id === b.dataset.task; }); if (o) taskView(o); }; });
         $("view").querySelectorAll("[data-acc]").forEach(function (b) { b.onclick = function () { b.disabled = true; sb.rpc("fl_order_action", { p_order: b.dataset.acc, p_action: "accept", p_note: null, p_extra: {} }).then(function (r) { if (r.error) { toast(rpcErr(r.error)); b.disabled = false; return; } toast("ההזמנה שלך – בהצלחה!"); workView(b.dataset.acc); }); }; });
         $("view").querySelectorAll("[data-dec]").forEach(function (b) { b.onclick = function () { sb.rpc("fl_order_action", { p_order: b.dataset.dec, p_action: "decline", p_note: null, p_extra: {} }).then(function () { b.closest(".card").remove(); }); }; });
         $("view").querySelectorAll("[data-work]").forEach(function (b) { b.onclick = function () { workView(b.dataset.work); }; });
       });
     });
+  }
+  function flyerLinks(cg, pts) {
+    var two = (cg.sides || "one") === "two";
+    return (cg.pts || []).map(function (p, i) {
+      var cell = function (url, lbl) { if (!url) return '<a aria-disabled="true"><span>חסר</span>' + lbl + "</a>"; var pdf = /\.pdf($|\?)/i.test(url); return '<a href="' + esc(url) + '" target="_blank" rel="noopener" download><span style="' + (pdf ? "" : "background-image:url(" + esc(url) + ")") + '">' + (pdf ? "PDF" : "") + "</span>" + lbl + " · הורדה</a>"; };
+      return '<div style="margin-top:8px">' + ((cg.pts || []).length > 1 ? "<b>" + aDot(i) + "אזור " + (i + 1) + "</b> · " : "") + '<small class="sub">' + nB(pts && pts[i] ? pts[i].bs.length : 0) + " · " + (p.q || 0) + ' פליירים</small><div class="tflyers">' + cell(p.front, two ? "קדמי" : "הפלייר") + (two ? cell(p.back, "אחורי") : "") + "</div></div>";
+    }).join("");
+  }
+  function taskView(o) {
+    ui = { view: "task" };
+    var cg = o.campaign || {}, pts = decodePoints(cg), all = [];
+    pointLayer.clearLayers();
+    pts.forEach(function (x, i) { x.bs.forEach(function (b) { var pg = L.polygon(b.poly, Object.assign({}, bldStyleSel, { weight: 1, fillColor: aCol(i)[0], color: aCol(i)[1] })).addTo(pointLayer); if (b.q > 1) pg.bindTooltip(String(b.q), { permanent: true, direction: "center", className: "cnt", interactive: false }); all = all.concat(b.poly); }); });
+    if (all.length) setTimeout(function () { fitVisible(L.latLngBounds(all)); }, 60);
+    var nb = pts.reduce(function (x, p) { return x + p.bs.length; }, 0);
+    var h = '<div class="row"><button class="cico" id="tBack" type="button" aria-label="חזרה">' + IC.back + '</button><h2 class="grow" style="margin:0">' + esc(o.business_name || cg.n || "משימה") + "</h2></div>" +
+      '<div class="ctot" style="margin-top:12px"><div class="cic" style="background:#E5F5EC;color:#146B3E">' + IC.coin + '</div><div class="grow"><b>' + money(o.distributor_payout) + " לך</b><span>אחרי עמלה. ההדפסה עליך</span></div></div>" +
+      '<div class="csum" style="margin-top:10px"><div class="grow"><b>' + nB(nb) + " · " + (o.qty || 0) + " פליירים</b><br><small>A6 · " + ((cg.sides || "one") === "two" ? "דו צדדי" : "צד אחד") + " · לסיים עד " + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" }) : "–") + "</small></div></div>" +
+      "<h3>הקבצים להדפסה</h3>" + flyerLinks(cg, pts) +
+      "<h3>דרישות</h3>" + qualityHtml() +
+      '<button class="btn" id="tTake" type="button" style="margin-top:14px">✓ אני לוקח את המשימה</button><p class="sub" style="text-align:center">מרגע שלוקחים, המשימה שלך בלבד ואתה מתחייב לבצע אותה לפי הדרישות.</p>';
+    setView(h); rnavHide();
+    $("tBack").onclick = function () { pointLayer.clearLayers(); boardView("open"); };
+    $("tTake").onclick = function () { var b = this; b.disabled = true; sb.rpc("fl_order_action", { p_order: o.id, p_action: "accept", p_note: null, p_extra: {} }).then(function (r) { if (r.error) { toast(rpcErr(r.error)); b.disabled = false; return; } toast("המשימה שלך"); workView(o.id); }); };
   }
   function quotesView() {
     var box = $("dQuotes"); if (!box) return;
@@ -2756,14 +2857,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function orderCard(o, kind) {
     var pts = (o.campaign && o.campaign.p) || [];
-    return '<div class="card"><div class="head"><div class="grow"><b>' + esc(o.business_name || (o.campaign && o.campaign.n) || "הזמנה") + '</b><div class="meta">' + (o.qty || 0).toLocaleString("he-IL") + " פליירים · " + pts.length + " נקודות · עד " + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "–") + "</div>" +
+    return '<div class="card"><div class="head"><div class="grow"><b>' + esc(o.business_name || (o.campaign && o.campaign.n) || "הזמנה") + '</b><div class="meta">' + (o.qty || 0).toLocaleString("he-IL") + " פליירים · " + (pts.length === 1 ? "אזור אחד" : pts.length + " אזורים") + " · עד " + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "–") + "</div>" +
       '<div class="meta">' + (o.on_hold ? "⏸ מוקפאת · " : "") + esc(STEP_NAME[o.status]) + "</div></div>" + '<div class="price">' + money(o.distributor_payout) + '<div class="meta" style="text-align:left">לך</div></div></div>' +
-      '<div class="acts">' + (kind === "offer" ? '<button class="btn small" data-acc="' + o.id + '" type="button">✓ אני לוקח</button><button class="link" data-dec="' + o.id + '" type="button">לא מתאים</button>' : '<button class="btn small" data-work="' + o.id + '" type="button">פתיחה</button>') + "</div></div>";
+      '<div class="acts">' + (kind === "offer" ? '<button class="btn small" data-task="' + o.id + '" type="button">פרטים</button><button class="btn small out" data-acc="' + o.id + '" type="button">✓ אני לוקח</button><button class="link" data-dec="' + o.id + '" type="button">לא מתאים</button>' : '<button class="btn small" data-work="' + o.id + '" type="button">פתיחה</button>') + "</div></div>";
   }
   function distEdit(d) {
-    setView("<h2>הפרופיל שלי</h2>" + distForm(d) + '<p class="sub" id="dMsg"></p><button class="btn" id="dSave" type="button">שמירה</button><button class="btn out" id="dBack" type="button">חזרה</button>');
-    wireMode(); $("dBack").onclick = boardView;
-    $("dSave").onclick = function () { var v = readDist(); sb.from("fl_distributors").update(v).eq("id", d.id).then(function (r) { if (r.error) $("dMsg").textContent = rpcErr(r.error); else { toast("נשמר"); boardView(); } }); };
+    setView("<h2>הפרופיל שלי</h2>" + distForm(d) + '<p class="sub" id="dMsg"></p><button class="btn" id="dSave" type="button">שמירה</button>' + (CUST ? '<button class="btn out" id="dAcct" type="button">החשבון שלי והתנתקות</button>' : '<button class="btn out" id="dBack" type="button">חזרה</button>'));
+    if (CUST) { rnav("prof"); $("dAcct").onclick = accountView; } else $("dBack").onclick = boardView;
+    wireMode();
+    $("dSave").onclick = function () { var v = readDist(); sb.from("fl_distributors").update(v).eq("id", d.id).then(function (r) { if (r.error) $("dMsg").textContent = rpcErr(r.error); else { toast("נשמר"); mk.dist = Object.assign(mk.dist || {}, v); boardView(CUST ? "prof" : undefined); } }); };
   }
   function workView(id) {
     ui = { view: "work", id: id };
@@ -2773,10 +2875,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
         var proofs = pr.data || [], url = function (p) { return sb.storage.from("fl-proofs").getPublicUrl(p).data.publicUrl; };
         var pts = decodePoints(o.campaign), all = [];
         pointLayer.clearLayers();
-        pts.forEach(function (x) { x.bs.forEach(function (b) { L.polygon(b.poly, Object.assign({}, bldStyleSel, { weight: 1 })).addTo(pointLayer); all = all.concat(b.poly); }); if (!x.bs.length && x.poly) { L.polygon(x.poly, zoneStyle).addTo(pointLayer); all = all.concat(x.poly); } });
+        pts.forEach(function (x, xi) { x.bs.forEach(function (b) { var pg = L.polygon(b.poly, Object.assign({}, bldStyleSel, { weight: 1, fillColor: aCol(xi)[0], color: aCol(xi)[1] })).addTo(pointLayer); if (b.q > 1) pg.bindTooltip(String(b.q), { permanent: true, direction: "center", className: "cnt", interactive: false }); all = all.concat(b.poly); }); if (!x.bs.length && x.poly) { L.polygon(x.poly, zoneStyle).addTo(pointLayer); all = all.concat(x.poly); } });
         if (all.length) setTimeout(function () { fitVisible(L.latLngBounds(all)); }, 60);
         var h = '<div class="cbar"><div class="grow"><b class="ct">' + esc(o.business_name || o.campaign.n || "הזמנה") + '</b><div class="sub">' + o.qty + " פליירים · עד " + (o.requested_date ? new Date(o.requested_date).toLocaleDateString("he-IL") : "–") + " · " + money(o.distributor_payout) + " לך</div></div></div>" + stepper(o.status, o.on_hold);
-        h += "<h3>מפרט הדפסה</h3>" + (o.campaign.pts || []).map(function (p, i) { var f = o.campaign.f[(o.campaign.p[i] || {}).f]; return '<div class="meta">' + (i + 1) + ". " + esc(p.n || "נקודה") + " – " + p.q + " יח׳ · " + esc(p.spec.size) + (p.spec.sides === "two" ? " דו צדדי" : " צד אחד") + " · " + esc(p.spec.paper) + (f && f[0] ? " · " + esc(f[0]) : "") + "</div>"; }).join("");
+        h += "<h3>הקבצים להדפסה</h3>" + flyerLinks(o.campaign, pts) + '<details style="margin-top:10px"><summary class="sub">דרישות</summary>' + qualityHtml() + "</details>";
+        if (false) h += (o.campaign.pts || []).map(function (p, i) { var f = o.campaign.f[(o.campaign.p[i] || {}).f]; return '<div class="meta">' + (i + 1) + ". " + esc(p.n || "נקודה") + " – " + p.q + " יח׳ · " + esc(p.spec.size) + (p.spec.sides === "two" ? " דו צדדי" : " צד אחד") + " · " + esc(p.spec.paper) + (f && f[0] ? " · " + esc(f[0]) : "") + "</div>"; }).join("");
         if (!o.on_hold && NEXT_ACTION[o.status]) h += '<button class="btn" id="wNext" type="button">' + NEXT_ACTION[o.status] + " ←</button>";
         if (["collected", "distributing", "distributed"].indexOf(o.status) >= 0) h += '<button class="btn out" id="wGo" type="button">📍 מסך חלוקה (מיקום ובניינים)</button>';
         if (["distributing", "distributed", "awaiting_approval"].indexOf(o.status) >= 0) h += '<input type="file" id="wPh" accept="image/*" capture="environment" class="hidden"><button class="btn out" id="wPhoto" type="button">📷 תמונת הוכחה (' + proofs.length + ")</button>";
@@ -2784,10 +2887,12 @@ svg.leaflet-image-layer.leaflet-interactive path {
         if (o.status === "distributed") h += '<button class="btn green" id="wSubmit" type="button">✓ שליחה לאישור הלקוח</button>' + (proofs.length ? "" : '<p class="sub">צריך לפחות תמונה אחת לפני השליחה</p>');
         if (o.status === "awaiting_approval") h += '<div class="infobox">נשלח לאישור. הלקוח יכול לבדוק עד ' + (o.review_due_at ? new Date(o.review_due_at).toLocaleString("he-IL", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "") + ", ואז המנהל מאשר ומשחרר את התשלום.</div>";
         if (["completed", "cancelled"].indexOf(o.status) < 0) h += '<button class="link bad" id="wIssue" type="button">⚠ דיווח על בעיה (עיכוב, חוסר בכמות, בניין נעול)</button>';
-        h += '<button class="btn out" id="wBack" type="button">חזרה ללוח</button>';
-        setView(h);
+        h += '<h3>הודעות עם המפרסם</h3><div id="wMsg"></div>';
+        h += '<button class="btn out" id="wBack" type="button">חזרה למשימות</button>';
+        setView(h); if (CUST) { rnavHide(); $("sheet").classList.add("cpage"); }
+        msgBox(o.id, $("wMsg"), "כותבים למפרסם ולנו…");
         var act = function (a, note, extra) { return sb.rpc("fl_order_action", { p_order: id, p_action: a, p_note: note || null, p_extra: extra || {} }).then(function (r) { if (r.error) throw r.error; return r.data; }); };
-        $("wBack").onclick = function () { renderPoints(); boardView(); };
+        $("wBack").onclick = function () { pointLayer.clearLayers(); if (!CUST) renderPoints(); boardView(CUST ? "mine" : undefined); };
         if ($("wNext")) $("wNext").onclick = function () { this.disabled = true; act("advance").then(function () { workView(id); }).catch(function (e) { toast(rpcErr(e)); workView(id); }); };
         if ($("wSubmit")) $("wSubmit").onclick = function () { act("submit").then(function () { toast("נשלח לאישור"); workView(id); }).catch(function (e) { toast(rpcErr(e)); }); };
         if ($("wIssue")) $("wIssue").onclick = function () { var n = prompt("מה קרה?"); if (n) act("issue", n).then(function () { toast("הדיווח נשלח למנהל"); workView(id); }).catch(function (e) { toast(rpcErr(e)); }); };
@@ -2921,7 +3026,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var layer = L.layerGroup().addTo(map), all = [];
     var pts = o.p.map(function (e) {
       var bs = [];
-      if (e.b) { var v = 0; e.b.forEach(function (d) { v += d; var b = bldAll[(v < 0 ? "r" : "w") + Math.abs(v)]; if (b) bs.push(b); }); }
+      if (e.b) { var v = 0; e.b.forEach(function (d, k) { v += d; var b = bldAll[(v < 0 ? "r" : "w") + Math.abs(v)]; if (b) bs.push(e.bq ? Object.assign({}, b, { q: e.bq[k] }) : b); }); }
       (e.m || []).forEach(function (m) { bs.push({ id: "m" + Math.random(), poly: decPoly(m[0]), override: m[1], street: m[2], manual: true }); });
       return { e: e, bs: bs, poly: e.g ? decPoly(e.g) : null };
     });
@@ -3022,7 +3127,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var h = '<h2>הגדרות תמחור</h2><p class="sub">כל המחירים מחושבים מכאן. שינוי מעדכן מיד את כל הקמפיינים.</p><div class="setg">' +
       row("hourly", "עלות שעת עבודה (₪)") + row("dropsPerHour", "פליירים לשעה") + row("walkKmh", "קצב הליכה (קמ״ש)", 0.1) + row("stopMin", "דקות בכל בניין", 0.5) + row("walkFactor", "תוספת הליכה ברחובות (×)", 0.1) +
       row("travelPerPoint", "נסיעה לכל נקודה (₪)") + row("travelPerKm", "נסיעה לק״מ במסלול (₪)", 0.1) + row("marginPct", "רווח רצוי (%)") +
-      row("vatPct", "מע״מ (%)") + row("weeklyHours", "קיבולת שבועית (שעות)") + row("flatM2", "שטח ממוצע לדירה, מ״ר (לאומדן)") + row("defaultLevels", "קומות בבניין כשאין נתון") + row("flatsPerBuilding", "דירות לבניין באזור מצויר") + row("clusterGapM", "מרחק שמפריד בין מקבצים (מ׳)") + row("clusterFee", "תוספת לכל מקבץ נוסף (₪)") + row("driveKmh", "מהירות מעבר בין מקבצים (קמ״ש)") + "</div>" +
+      row("tier1", "מחיר יחידה ראשונה במקבץ (₪ כולל מע״מ)") + row("tier2", "יחידה שנייה (₪)") + row("tier3", "יחידה שלישית ומעלה (₪)") + row("houseGroup", "בתים פרטיים ליחידה") + row("bigFlyers", "מעל כמה פליירים בניין נחשב 2 יחידות") + row("minOrder", "מינימום הזמנה (₪)") + row("vatPct", "מע״מ (%)") + row("weeklyHours", "קיבולת שבועית (שעות)") + row("flatM2", "שטח ממוצע לדירה, מ״ר (לאומדן)") + row("defaultLevels", "קומות בבניין כשאין נתון") + row("flatsPerBuilding", "דירות לבניין באזור מצויר") + row("clusterGapM", "מרחק שמפריד בין מקבצים (מ׳)") + row("clusterFee", "תוספת לכל מקבץ נוסף (₪)") + row("driveKmh", "מהירות מעבר בין מקבצים (קמ״ש)") + "</div>" +
       '<h3>הדפסה – מחיר ליחידה (₪)</h3><table><tr><th>גודל</th><th>צד אחד</th><th>דו צדדי</th></tr>' +
       Object.keys(S.print).map(function (sz) { return "<tr><td>" + sz + "</td><td><input class='field' type='number' step='0.01' data-pz='" + sz + "' data-sd='one' value='" + S.print[sz].one + "'></td><td><input class='field' type='number' step='0.01' data-pz='" + sz + "' data-sd='two' value='" + S.print[sz].two + "'></td></tr>"; }).join("") + "</table>" +
       '<h3>תוספת לפי נייר (₪ ליחידה)</h3><div class="setg">' + Object.keys(S.paper).map(function (pp) { return "<label>" + esc(pp) + "</label><input class='field' type='number' step='0.01' data-pp='" + esc(pp) + "' value='" + S.paper[pp] + "'>"; }).join("") + "</div>" +
@@ -3042,8 +3147,47 @@ svg.leaflet-image-layer.leaflet-interactive path {
      open for the admin (and are one tap away from his account screen). Phone: bottom card / full page.
      Computer (900px and up): the map fills the screen and everything sits in a panel on the right. */
   var CUST = false, cst = { step: null };
+  /* ---------- two sides: the advertiser and the distributor each have their own menu ---------- */
+  var ROLE = "adv"; try { ROLE = localStorage.getItem("fl_role") === "dist" ? "dist" : "adv"; } catch (e) {}
+  function rnavHide() { show($("rnav"), false); document.body.classList.remove("rnav-on"); }
+  function rnav(active) {
+    if (!CUST) { rnavHide(); return; }
+    var tabs = ROLE === "dist" ? [["open", "משימות פתוחות", IC.pin], ["mine", "המשימות שלי", IC.list], ["earn", "הכנסות", IC.coin], ["prof", "פרופיל", IC.user]]
+      : [["new", "הזמנה חדשה", IC.plus], ["orders", "ההזמנות שלי", IC.list], ["acct", "חשבון", IC.user]];
+    $("rnav").innerHTML = '<div class="rsw" role="group" aria-label="מצב"><button type="button" data-role="adv" aria-pressed="' + (ROLE === "adv") + '">מפרסם</button><button type="button" data-role="dist" aria-pressed="' + (ROLE === "dist") + '">מחלק</button></div>' +
+      '<div class="rtabs">' + tabs.map(function (t) { return '<button type="button" data-tab="' + t[0] + '"' + (t[0] === active ? ' aria-current="page"' : "") + ">" + t[2] + "<span>" + t[1] + "</span></button>"; }).join("") + "</div>";
+    show($("rnav"), true); document.body.classList.add("rnav-on");
+    $("rnav").querySelectorAll("[data-role]").forEach(function (b) { b.onclick = function () { if (ROLE === b.dataset.role) return; ROLE = b.dataset.role; try { localStorage.setItem("fl_role", ROLE); } catch (e) {} if (ROLE === "dist") boardView("open"); else cHome(); }; });
+    $("rnav").querySelectorAll("[data-tab]").forEach(function (b) { b.onclick = function () { goTab(b.dataset.tab); }; });
+  }
+  function goTab(t) { ({ "new": cHome, orders: cOrders, acct: accountView, open: function () { boardView("open"); }, mine: function () { boardView("mine"); }, earn: function () { boardView("earn"); }, prof: function () { boardView("prof"); } })[t](); }
+  // the rules every distributor works by (shown on every task)
+  var QUALITY = ["פלייר בתוך תיבת הדואר, לא על הרצפה ולא בכניסה", "כמות לפי מה שכתוב לכל בניין", "לא מחלקים איפה שכתוב ״לא לפרסומות״", "תמונה אחת לפחות מכל אזור, שרואים בה את התיבות", "מסיימים עד המועד. עיכוב או בעיה: כותבים בהודעות"];
+  function qualityHtml() { return '<ul class="qlist">' + QUALITY.map(function (q) { return "<li>" + esc(q) + "</li>"; }).join("") + "</ul>"; }
+  // messages inside an order: the advertiser, the distributor who took it, and us
+  function msgBox(oid, el, hint) {
+    if (!sb || !me) { el.innerHTML = '<p class="sub">נכנסים עם המייל כדי לכתוב הודעה</p>'; return; }
+    el.innerHTML = '<div class="msgs" id="msgL"><p class="sub" style="margin:0">טוען…</p></div><div class="row" style="gap:8px;margin-top:8px"><input class="field grow" id="msgT" maxlength="1000" placeholder="' + esc(hint || "כותבים הודעה…") + '" aria-label="הודעה"><button class="btn small" id="msgS" type="button">שליחה</button></div>';
+    var who = { customer: "המפרסם", distributor: "המחלק", admin: "Pinaflyer" };
+    var load = function () {
+      sb.from("fl_messages").select("id,by_role,by_user,body,created_at").eq("order_id", oid).order("created_at", { ascending: true }).then(function (r) {
+        var L = r.data || [], box = $("msgL"); if (!box) return;
+        box.innerHTML = L.length ? L.map(function (m) { return '<div class="msg' + (m.by_user === me.id ? " me" : "") + '"><small>' + (m.by_user === me.id ? "אני" : who[m.by_role] || "") + " · " + new Date(m.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) + "</small>" + esc(m.body) + "</div>"; }).join("") : '<p class="sub" style="margin:0">עוד אין הודעות.</p>';
+        box.scrollTop = box.scrollHeight;
+      });
+    };
+    var send = function () {
+      var t = $("msgT").value.trim(); if (!t) return; $("msgS").disabled = true;
+      sb.rpc("fl_message_send", { p_order: oid, p_body: t }).then(function (r) { $("msgS").disabled = false; if (r.error) { toast(rpcErr(r.error)); return; } $("msgT").value = ""; load(); });
+    };
+    $("msgS").onclick = send; $("msgT").onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); send(); } };
+    load(); var iv = setInterval(function () { if (!document.body.contains(el)) { clearInterval(iv); return; } load(); }, 15000);
+  }
   function nB(n) { return n === 1 ? "בניין אחד" : n + " בניינים"; }
   var IC = {
+    list: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+    pin: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 10-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>',
+    coin: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/></svg>',
     plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
     fwd: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
@@ -3070,7 +3214,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!sb) return Promise.resolve();
     return sb.rpc("fl_public_settings").then(function (r) { if (!r.error && r.data) { mk.pub = r.data; applyPublicPricing(); if (CUST && cst.refresh) cst.refresh(); } });
   }
-  var PRICE_KEYS = ["hourly", "dropsPerHour", "walkKmh", "stopMin", "walkFactor", "travelPerPoint", "travelPerKm", "marginPct", "vatPct", "clusterGapM", "clusterFee", "driveKmh", "flatM2", "defaultLevels", "flatsPerBuilding", "print", "paper"];
+  var PRICE_KEYS = ["tier1", "tier2", "tier3", "houseGroup", "bigFlyers", "minOrder", "hourly", "dropsPerHour", "walkKmh", "stopMin", "walkFactor", "travelPerPoint", "travelPerKm", "marginPct", "vatPct", "clusterGapM", "clusterFee", "driveKmh", "flatM2", "defaultLevels", "flatsPerBuilding", "print", "paper"];
   function pushPricing() { // admin only: the server row follows the admin's ⚙ settings
     if (!sb || !me || !mk.admin) return Promise.resolve();
     var pr = {}; PRICE_KEYS.forEach(function (k) { pr[k] = db.settings[k]; });
@@ -3082,6 +3226,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     });
   }
   function pricingInput(T) {
+    if (T.tier) return { model: "tier", clusters: T.tier.clusters, qty: T.tier.qty };
     return { pts: T.pts.map(function (p) { var g = geoOf(p); return { qty: p.qty || 0, size: p.spec.size, sides: p.spec.sides, paper: p.spec.paper, selfPrint: !!p.spec.selfPrint, geo: !!g, blds: g ? p.buildings.length : 0, walkKm: g ? g.walkKm : 0, gapKm: g ? g.gapKm : 0, n: g ? g.n : 1, streetKm: p.info && p.info.ok ? p.info.streetKm || 0 : 0 }; }), routeKm: T.route.km };
   }
   function cDraft(make) {
@@ -3092,6 +3237,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   function cPt(c) { return c ? pointsOf(c.id)[0] || null : null; }
   function cQty(p) {
+    if (p.buildings && p.buildings.length) return p.buildings.reduce(function (s, b) { return s + bQty(b); }, 0);
     var c = db.campaigns.find(function (x) { return x.id === p.campaignId; }) || {}, full = Math.max(10, selTotals(p.buildings || []).flats);
     if (c.qtyN > 0) { // the customer wrote a number: split it between the areas by their size
       var tot = cAreas(c).reduce(function (s, q) { return s + Math.max(10, selTotals(q.buildings || []).flats); }, 0) || full;
@@ -3100,6 +3246,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var pct = c.qtyPct || p.qtyPct || 1; return pct === 1 ? full : Math.max(10, Math.round(full * pct / 10) * 10);
   }
   function cPage(html, mode) {
+    rnavHide();
     ui.view = "cust"; // so a background refresh of the account screen never pops up over the customer flow
     var s = $("sheet"); s.classList.remove("mini", "tall", "cslim"); s.classList.toggle("cpage", mode === "page"); s.classList.toggle("ccard", mode === "card" || mode === "slim"); if (mode === "slim") s.classList.add("cslim");
     var v = $("view"); v.classList.remove("cin-anim"); setView(html); void v.offsetWidth; v.classList.add("cin-anim"); s.scrollTop = 0;
@@ -3159,7 +3306,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     clearDraw(); custTop(false); pointLayer.clearLayers();
     cst = { step: "home" };
     var c = cDraft(false), nb = cAreas(c).reduce(function (s, p) { return s + p.buildings.length; }, 0);
-    var h = '<div class="row" style="align-items:center"><div class="grow cbrand">' + LOGO_SVG + '<div><span class="wm" role="img" aria-label="Pinaflyer">P<span class="wi">ı</span>naflyer</span><small>הפצת פליירים ממוקדת</small></div></div>' +
+    var h = '<div class="row" style="align-items:center"><div class="grow cbrand" style="flex-direction:column;align-items:flex-start;gap:2px"><img src="logo.png" width="640" height="177" alt="Pinaflyer" style="height:42px;width:auto;display:block;mix-blend-mode:multiply"><small style="color:var(--muted);font-size:12px">הפצת פליירים ממוקדת</small></div>' +
       '<button class="cico" id="cAcct" type="button" aria-label="החשבון שלי">' + IC.user + "</button></div>" +
       '<img class="chero" src="hero.jpg" width="660" height="502" alt="">' +
       '<h1 class="ch1" style="margin-top:8px">איפה נחלק את הפלייר שלך?</h1>' +
@@ -3169,7 +3316,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       (me ? '<button class="crow" id="cMine" type="button"><span class="grow"><b>ההזמנות שלי</b></span>' + IC.fwd + "</button>" : "") +
       (mk.admin ? '<button class="link" id="cOper" type="button">חזרה למצב מפעיל</button>' : "") +
       '<p class="sub" style="text-align:center;margin-top:16px">פעילים כרגע באילת</p>';
-    cPage(h, "page");
+    cPage(h, "page"); rnav("new");
     $("cGo").onclick = function () { cMap({}); };
     $("cAcct").onclick = accountView;
     if ($("cCont")) $("cCont").onclick = function () { cMap({}); };
@@ -3195,7 +3342,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   /* ---------- step 1: buildings on the map ---------- */
   function custTop(on) {
-    show($("cTop"), !!on); show($("cFab"), !!on); cMenu(false); document.body.classList.toggle("cmap", !!on);
+    show($("cTop"), !!on); show($("cFab"), !!on); cMenu(false); if (on) rnavHide(); document.body.classList.toggle("cmap", !!on);
     if (!on) { setSelColor(null); if (cFlyMk) { map.removeLayer(cFlyMk); cFlyMk = null; } show($("ctCoach"), false); map.setMinZoom(0); map.doubleClickZoom.enable(); if (cst) cst.editB = false; }
   }
   function cMenu(on) { show($("ctMenu"), !!on); $("ctMore").setAttribute("aria-expanded", !!on); }
@@ -3259,7 +3406,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     s.forEach(function (b) { if (!isSel(b.id)) { var real = bldAll[b.id] || b; toggleBld(real, true); if (b.manual && !bldShapes[b.id]) drawBld(b); } });
     custMapCard();
   }
-  function cSpec(c) { return { size: "A5", sides: c.sides || "one", paper: "רגיל 130g", selfPrint: !!c.selfPrint }; }
+  function cSpec(c) { return { size: "A6", sides: c.sides || "one", paper: "רגיל 130g", selfPrint: false }; } // the distributor prints A6
   // saves the buildings of the area being edited (an area emptied out is removed; a building moves to the area it was last picked in)
   function cSaveSel() {
     var c = cDraft(), areas = pointsOf(c.id), ai = cst.area != null ? cst.area : 0, p = areas[ai] || null;
@@ -3268,7 +3415,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       if (p && areas.length > 1) { db.points = db.points.filter(function (x) { return x.id !== p.id; }); pointsOf(c.id).forEach(function (x, k) { x.order = k; }); c.curArea = 0; save("אזור הוסר"); }
       return null;
     }
-    var sel = draw.sel.map(function (b) { return { id: b.id, poly: b.poly.map(function (q) { return q.slice(); }), flats: b.flats, est: b.est, kind: b.kind, levels: b.levels || null, override: b.override != null ? b.override : null, manual: !!b.manual, street: b.street || "" }; });
+    var sel = draw.sel.map(function (b) { return { id: b.id, q: b.q > 0 ? b.q : undefined, poly: b.poly.map(function (q) { return q.slice(); }), flats: b.flats, est: b.est, kind: b.kind, levels: b.levels || null, override: b.override != null ? b.override : null, manual: !!b.manual, street: b.street || "" }; });
     var info = makeInfo(sel), poly = hull([].concat.apply([], sel.map(function (b) { return b.poly; })));
     if (poly.length < 3) poly = sel[0].poly;
     if (!p) {
@@ -3290,13 +3437,14 @@ svg.leaflet-image-layer.leaflet-interactive path {
   function quoteAll(c) {
     var areas = pointsOf(c.id), ai = cst.area, pts = [];
     areas.forEach(function (q, k) { if (k !== ai && q.buildings && q.buildings.length) pts.push(q); });
-    if (draw && draw.sel.length) pts.push({ qty: Math.max(10, selTotals(draw.sel).flats), spec: cSpec(c), buildings: draw.sel, info: makeInfo(draw.sel), poly: draw.sel[0].poly });
+    if (draw && draw.sel.length) pts.push({ campaignId: c.id, qty: 0, spec: cSpec(c), buildings: draw.sel, info: makeInfo(draw.sel), poly: draw.sel[0].poly });
     return pts.length ? totalsOf(pts) : null;
   }
   var cFlyMk = null; // the flyer's picture standing on the area being chosen
   function custMapCard() {
     if (!CUST || cst.step !== "map" || !draw) return;
     if (cst.editB) { bldEditCard(); return; }
+    if (cst.qtyB) { qtyCard(); return; }
     $("view").classList.remove("cin-anim"); // the card updates on every tap: no entrance animation each time
     function hn(n) { return n === 1 ? "בית אחד" : n + " בתים"; }
     var c = cDraft(), areas = pointsOf(c.id), ai = cst.area || 0, nA = Math.max(areas.length, ai + 1);
@@ -3322,10 +3470,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
       h = (nA > 1 ? '<div class="careas" role="tablist" aria-label="אזורים">' + Array.apply(null, Array(nA)).map(function (_, k) {
             var n = k === ai ? T.n : (areas[k] && areas[k].buildings ? areas[k].buildings.length : 0);
             return '<button type="button" role="tab" data-area="' + k + '" aria-selected="' + (k === ai) + '"' + (k === ai ? ' style="background:' + aCol(k)[0] + '26;color:var(--ink);box-shadow:inset 0 0 0 2px ' + aCol(k)[1] + '"' : "") + ">" + aDot(k) + "אזור " + (k + 1) + " · " + n + "</button>"; }).join("") + "</div>" : "") +
-        '<div class="ctot"><div class="cic" style="background:' + aCol(ai)[0] + '33;color:' + aCol(ai)[1] + '">' + IC.house + '</div><div class="grow"><b aria-live="polite">' + (allN ? hn(allN) : "עוד לא נבחרו בתים") + "</b><span>" + (allN ? (allE ? tip : allF + " תיבות דואר") : status) + "</span></div>" +
+        '<div class="ctot"><div class="cic" style="background:' + aCol(ai)[0] + '33;color:' + aCol(ai)[1] + '">' + IC.house + '</div><div class="grow"><b aria-live="polite">' + (allN ? hn(allN) : "עוד לא נבחרו בתים") + "</b><span>" + (allN && q && q.tier ? (q.tier.qty === 1 ? "פלייר אחד" : q.tier.qty + " פליירים") + (q.tier.savings > 0 ? " · חסכת " + money(q.tier.savings) : "") : allN ? tip : status) + "</span></div>" +
         (q ? '<div class="cprice"><b>' + money(q.total) + "</b><span>כולל מע״מ</span></div>" : "") + "</div>" +
+        (q && q.tier && q.tier.min && q.total < q.tier.min ? '<div class="cminb"><i style="width:' + Math.round(q.total / q.tier.min * 100) + '%"></i></div><small class="sub" style="display:block;margin:4px 0 0">עוד ' + money(q.tier.min - q.total) + " למינימום הזמנה (" + money(q.tier.min) + ")</small>" : "") +
         flyBlock() +
-        '<button class="btn" id="cNext" type="button"' + (allN ? "" : " disabled") + ">המשך</button>";
+        '<button class="btn" id="cNext" type="button"' + (allN && !(q && q.tier && q.total < q.tier.min) ? "" : " disabled") + ">המשך</button>";
     }
     setView(h);
     if ($("cAddOk")) { $("cAddOk").onclick = function () { cAddDone(true); }; $("cAddX").onclick = function () { cAddDone(false); }; }
@@ -3351,11 +3500,30 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if ($("cOtherF")) $("cOtherF").onclick = function () { mtarget = "f"; $("cMFile").value = ""; $("cMFile").click(); };
     if ($("cMFile")) $("cMFile").onchange = function () { if (this.files[0]) mtake(this.files[0], mtarget); };
     $("view").querySelectorAll("[data-ms]").forEach(function (b) { b.onclick = function () { c.sides = b.dataset.ms; save(); custMapCard(); }; });
+    if (q && cst.lastTotal != null && q.total > cst.lastTotal && draw.lastB && !cst.adding) {
+      var bump = L.tooltip({ permanent: true, direction: "top", className: "cbump", offset: [0, -6] }).setLatLng(centroid(draw.lastB.poly)).setContent("+" + money(q.total - cst.lastTotal)).addTo(map);
+      setTimeout(function () { map.removeLayer(bump); }, 1300);
+    }
+    cst.lastTotal = q ? q.total : 0; if (draw) draw.lastB = null;
     if (cFlyMk) { map.removeLayer(cFlyMk); cFlyMk = null; }
     if (T.n && !cst.adding) cFlyMk = L.marker(centroid(draw.sel.map(function (b) { return centroid(b.poly); })), { icon: flyerIcon(ai + 1, ff && ff.thumb ? ff.thumb : "", null, aCol(ai)[1]), interactive: false, keyboard: false }).addTo(map);
     show($("ctMore"), !cst.adding);
     if (!wide()) requestAnimationFrame(function () { $("cFab").style.bottom = ($("sheet").offsetHeight + 24) + "px"; });
     $("view").querySelectorAll("[data-area]").forEach(function (b) { b.onclick = function () { var k = +b.dataset.area; if (k === ai) return; var before = pointsOf(c.id).length; cSaveSel(); if (pointsOf(c.id).length < before && k > ai) k--; cMap({ area: k }); }; });
+  }
+  function qtyCard() {
+    var b = draw.sel.find(function (x) { return x.id === cst.qtyB; }); if (!b) { cst.qtyB = null; custMapCard(); return; }
+    var house = kindOf(b) === "house", q = bQty(b);
+    $("view").classList.remove("cin-anim");
+    setView('<div class="ctot"><div class="cic">' + IC.house + '</div><div class="grow"><b>' + (house ? "בית פרטי" : "בניין מגורים") + "</b><span>כמה פליירים לחלק כאן?</span></div></div>" +
+      '<div class="cqty"><button type="button" id="cQm" aria-label="פחות">−</button><b id="cQv" aria-live="polite">' + q + '</b><button type="button" id="cQp" aria-label="יותר">+</button></div>' +
+      '<p class="sub" style="text-align:center;margin:0 0 8px">' + (house ? "בדרך כלל פלייר אחד לבית" : "פלייר לכל תיבת דואר בבניין") + "</p>" +
+      '<div class="cbtns"><button class="btn out" id="cQx" type="button">הסרה</button><button class="btn" id="cQok" type="button">אישור</button></div>');
+    var set = function (v) { b.q = Math.max(1, Math.min(500, v)); $("cQv").textContent = b.q; };
+    $("cQm").onclick = function () { set(bQty(b) - 1); }; $("cQp").onclick = function () { set(bQty(b) + 1); };
+    $("cQok").onclick = function () { cst.qtyB = null; cSnap(); custMapCard(); };
+    $("cQx").onclick = function () { cst.qtyB = null; cSnap(); toggleBld(bldAll[b.id] || b, true); custMapCard(); };
+    if (!wide()) requestAnimationFrame(function () { $("cFab").style.bottom = ($("sheet").offsetHeight + 24) + "px"; });
   }
   /* ---------- admin: correct the map ----------
      Tap a building → its real mailbox count, and whether it can be picked at all. Saved for everyone. */
@@ -3366,20 +3534,22 @@ svg.leaflet-image-layer.leaflet-interactive path {
     if (!wide()) requestAnimationFrame(function () { $("cFab").style.bottom = ($("sheet").offsetHeight + 24) + "px"; });
   }
   function bldEdit(b) {
-    var r = bldReg[b.id] || {}, st = r.status || (lockOf(b) || "ok"), n = flatsOf(b);
+    var r = bldReg[b.id] || {}, st = r.status || (lockOf(b) || "ok"), n = flatsOf(b), kd = kindOf(b);
     var opts = [["ok", "אפשר לחלק"], ["nonres", "לא למגורים"], ["noaccess", "אין גישה"], ["forbidden", "אסור לחלק"]];
     setView('<div class="row"><div class="grow"><b style="font-size:17px">' + esc(b.street || "בניין") + '</b><div class="sub" style="margin:0">' + (r.flats != null ? "מספר מעודכן" : isEst(b) ? "המספר כרגע הוא הערכה" : "מספר מנתוני המפה") + '</div></div></div>' +
       '<label for="cEdN">תיבות דואר בבניין</label><div class="cnum"><button type="button" id="cEdM" aria-label="פחות">−</button><input class="field" id="cEdN" type="number" inputmode="numeric" min="0" max="2000" value="' + n + '"><button type="button" id="cEdP" aria-label="יותר">+</button></div>' +
+      '<div class="cedit" role="group" aria-label="סוג" style="margin-bottom:6px">' + [["building", "בניין מגורים"], ["house", "בית פרטי"]].map(function (o) { return '<button type="button" data-kd="' + o[0] + '" aria-pressed="' + (o[0] === kd) + '">' + o[1] + "</button>"; }).join("") + "</div>" +
       '<div class="cedit" role="group" aria-label="מצב הבניין">' + opts.map(function (o) { return '<button type="button" data-st="' + o[0] + '" aria-pressed="' + (o[0] === st) + '">' + o[1] + "</button>"; }).join("") + "</div>" +
       '<label for="cEdT">פרטים</label><input class="field" id="cEdT" placeholder="למשל: 4 דירות גן, 2 פנטהאוז, קוד בכניסה" value="' + esc(r.note || "") + '">' +
       '<div class="cbtns"><button class="btn out" id="cEdX" type="button">ביטול</button><button class="btn" id="cEdS" type="button">שמירה</button></div>');
     var pick = st;
+    $("view").querySelectorAll("[data-kd]").forEach(function (x) { x.onclick = function () { kd = x.dataset.kd; $("view").querySelectorAll("[data-kd]").forEach(function (y) { y.setAttribute("aria-pressed", y === x); }); }; });
     $("view").querySelectorAll("[data-st]").forEach(function (x) { x.onclick = function () { pick = x.dataset.st; $("view").querySelectorAll("[data-st]").forEach(function (y) { y.setAttribute("aria-pressed", y === x); }); }; });
     $("cEdM").onclick = function () { $("cEdN").value = Math.max(0, (+$("cEdN").value || 0) - 1); };
     $("cEdP").onclick = function () { $("cEdN").value = (+$("cEdN").value || 0) + 1; };
     $("cEdX").onclick = bldEditCard;
     $("cEdS").onclick = function () {
-      var v = { id: b.id, flats: Math.max(0, Math.min(2000, parseInt($("cEdN").value, 10) || 0)), status: pick, note: $("cEdT").value.trim() || null, updated_by: me ? me.id : null, updated_at: new Date().toISOString() };
+      var v = { id: b.id, flats: Math.max(0, Math.min(2000, parseInt($("cEdN").value, 10) || 0)), status: pick, kind: kd, note: $("cEdT").value.trim() || null, updated_by: me ? me.id : null, updated_at: new Date().toISOString() };
       this.disabled = true;
       sb.from("fl_buildings").upsert(v).then(function (res) {
         if (res.error) { toast("לא נשמר: " + (/relation|does not exist|schema cache/.test(res.error.message || "") ? "טבלת הבניינים עוד לא הופעלה בשרת" : res.error.message)); bldEdit(b); return; }
@@ -3441,7 +3611,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       ["qty", "כמות להדפסה", (c.qtyN > 0 ? c.qtyN : "כ-" + rq(1)) + " פליירים", [[1, "כ-" + rq(1) + " · הערכה", "לפי גודל הבניינים. מספר התיבות האמיתי לא ידוע עד שבודקים"], ["x", "מספר אחר", "כותבים כמה פליירים להדפיס"]], function (v) { return v === "x" ? c.qtyN > 0 : !(c.qtyN > 0); }],
       ["due", "מועד", "עד " + dueLabel(c.due), [[d3, "תוך 3 ימים", dueLabel(d3)], [fri, "עד יום שישי", dueLabel(fri)], ["x", "תאריך אחר", ""]], function (v) { return v === "x" ? custom : v === c.due; }]
     ];
-    if (c.selfPrint) rows = rows.filter(function (r) { return r[0] !== "qty"; });
+    rows = rows.filter(function (r) { return r[0] !== "qty" && r[0] !== "print"; }); // quantity is set per building on the map; the distributor prints
     var h = cHead("הפלייר", areas.reduce(function (s, p) { return s + p.buildings.length; }, 0) + " בניינים" + (areas.length > 1 ? " ב-" + areas.length + " אזורים" : "") + ' · <button class="link" id="cEditB" type="button" style="padding:0">עריכה</button>', true, 2);
     if (areas.length > 1) h += '<label class="ccheck" style="margin:0 0 10px"><input type="checkbox" id="cOne"' + (one ? " checked" : "") + "> פלייר אחד לכל האזורים</label>";
     if (one) h += '<div class="cslots">' + slots("all", areas[0]) + "</div>";
@@ -3455,7 +3625,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
             (r[0] === "qty" ? '<input type="number" id="cQtyN" class="field' + (c.qtyN > 0 ? "" : " hidden") + '" min="10" max="100000" inputmode="numeric" placeholder="כמה פליירים?" value="' + (c.qtyN || "") + '" aria-label="כמות פליירים">' : "") + (r[0] === "due" ? '<input type="date" id="cDate" class="field' + (custom ? "" : " hidden") + '" min="' + addDays(2) + '" value="' + c.due + '" aria-label="תאריך אחר">' : "") + "</div>" : "");
       }).join("") + "</div>" +
       '<p class="sub" id="cFMsg" style="color:var(--bad);margin-top:8px" role="alert"></p>' +
-      '<div class="cfoot"><div class="grow"><b class="cbigp">' + money(T.total) + '</b><div class="sub" style="margin:0">כולל מע״מ' + (c.selfPrint ? " · בלי הדפסה" : ", הדפסה וחלוקה") + '</div></div><button class="btn" id="cNext2" type="button">המשך</button></div>';
+      '<div class="cfoot"><div class="grow"><b class="cbigp">' + money(T.total) + '</b><div class="sub" style="margin:0">כולל מע״מ, הדפסה וחלוקה</div></div><button class="btn" id="cNext2" type="button">המשך</button></div>';
     cPage(h, "page");
     onBack(function () { flyerOpen = null; cMap({}); });
     $("cEditB").onclick = function () { flyerOpen = null; cMap({}); };
@@ -3521,7 +3691,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     var h = cHead("כמעט סיימנו", "", true, 3) +
       areas.map(function (p, k) { return '<div class="csum" style="margin-top:8px"><div class="cfl">' + th(p.flyerId) + (two ? th(p.flyerBackId) : "") + '</div><div class="grow"><b>' + (areas.length > 1 ? aDot(k) + "אזור " + (k + 1) + " · " : "") + nB(p.buildings.length) + " · " + p.qty + " פליירים</b></div></div>"; }).join("") +
       '<button class="crow" id="cMoreArea" type="button" style="margin-top:8px">' + IC.plus + '<span class="grow"><b>עוד אזור, עם אותו פלייר או פלייר אחר</b></span></button>' +
-      '<div class="row" style="margin-top:6px"><small class="sub grow" style="margin:0">' + (two ? "דו צדדי" : "צד אחד") + " · " + (c.selfPrint ? "פליירים שלך" : "אנחנו מדפיסים") + " · עד " + esc(dueLabel(c.due)) + (cMissing(c) ? " · פלייר יועלה בהמשך" : "") + '</small><button class="link" id="cChg" type="button">שינוי</button></div>' +
+      '<div class="row" style="margin-top:6px"><small class="sub grow" style="margin:0">' + "A6 · " + (two ? "דו צדדי" : "צד אחד") + " · עד " + esc(dueLabel(c.due)) + (cMissing(c) ? " · פלייר יועלה בהמשך" : "") + '</small><button class="link" id="cChg" type="button">שינוי</button></div>' +
       '<h3>איך נחזור אליך?</h3><div class="cgrid2"><div><label for="cName">שם</label><input id="cName" class="field" maxlength="60" autocomplete="name" value="' + esc(pf.name) + '"></div><div><label for="cPhone">טלפון</label><input id="cPhone" class="field" inputmode="tel" autocomplete="tel" maxlength="15" value="' + esc(pf.phone) + '"></div></div>' +
       '<label for="cBiz">שם העסק (לא חובה)</label><input id="cBiz" class="field" maxlength="60" autocomplete="organization" value="' + esc(pf.biz) + '">';
     if (!me) h += "<h3>כניסה עם מייל</h3><p class=\"sub\">שולחים לך קישור. לוחצים עליו וממשיכים מכאן, גם אם הוא נפתח בדפדפן אחר. אין סיסמה.</p>" +
@@ -3671,7 +3841,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
         (nb ? '<button class="crow" id="cCont" type="button"><span class="cdot">' + nb + '</span><span class="grow"><b>להמשיך מאיפה שעצרת</b><br><small>טיוטה · ' + nb + " בניינים</small></span>" + IC.fwd + "</button>" : "") +
         '<button class="btn" id="cNewO" type="button">+ הזמנה חדשה</button>' +
         (act.length ? "<h3>פעילות</h3>" + act.map(card).join("") : "") + (old.length ? "<h3>הסתיימו</h3>" + old.map(card).join("") : "") + (!os.length ? '<p class="sub" style="margin-top:12px">עוד אין הזמנות</p>' : "");
-      cPage(h, "page");
+      cPage(h, "page"); rnav("orders");
       onBack(cHome);
       if ($("cCont")) $("cCont").onclick = function () { cMap({}); };
       $("cNewO").onclick = function () { cMap({}); };
@@ -3705,7 +3875,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   // newer version published? reload once, so a phone never keeps running an old copy
   (function () {
-    var BUILD = "1796610539";
+    var BUILD = "1796614531";
     try {
       fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
         var m = t.match(/var BUILD = "(\d+)"/);
@@ -3744,7 +3914,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     }).catch(function () {}).then(function () {
       if (mk.admin && !draftK) { custOn(false); renderCampaign(); renderPoints(true); pushPricing(); return; }
       applyPublicPricing();
-      if (draftK) dataReady.then(function () { cResume(draftK[1]); }); else cHome();
+      if (draftK) dataReady.then(function () { cResume(draftK[1]); }); else if (ROLE === "dist" && me) boardView("open"); else cHome();
     });
   }
   window.__flyerops = { db: function () { return db; }, totals: campaignTotals, map: map, shapes: function () { return Object.keys(bldShapes).length; }, sel: function () { return draw ? draw.sel.length : -1; }, blds: function () { var r = mc.getBoundingClientRect(), bb = map.getBounds(); return Object.keys(bldShapes).map(function (id) { var b = bldAll[id]; if (!b) return null; var c = centroid(b.poly); if (!bb.contains(c)) return null; var p = map.latLngToContainerPoint(c), inner = bldsNear(c, 0)[0]; return { id: id, x: r.left + p.x, y: r.top + p.y, sel: isSel(id), lock: lockOf(b), flats: flatsOf(b), hit: !!inner && inner.id === id, a: areaM2(b.poly) }; }).filter(Boolean); }, cst: function () { return cst; }, st: function () { return draw ? { paint: draw.paint, erase: draw.erase, add: draw.addMissing, downs: Object.keys(downs).length } : null; } }; // for testing
